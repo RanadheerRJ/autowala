@@ -103,7 +103,7 @@
       var lA = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), mOff); lA.position.set(0, 5.6, 0.26); sg.add(lA);
       var lG = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), mOff); lG.position.set(0, 5.1, 0.26); sg.add(lG);
       scene.add(sg);
-      signals.push({ lR: lR, lA: lA, lG: lG, phase: i * 1.3 });
+      signals.push({ lR: lR, lA: lA, lG: lG, phase: i * 1.3, x: p.x, z: p.z, isRed: true });
     }
 
     return {
@@ -111,10 +111,21 @@
         for (var i = 0; i < signals.length; i++) {
           var s = signals[i];
           var cyc = (t + s.phase) % 12;
-          s.lR.material = cyc < 5 ? mRed : mOff;
+          s.isRed = cyc < 5;
+          s.lR.material = s.isRed ? mRed : mOff;
           s.lA.material = (cyc >= 5 && cyc < 6.5) ? mAmb : mOff;
           s.lG.material = cyc >= 6.5 ? mGrn : mOff;
         }
+      },
+      isRedNear: function (x, z) {
+        for (var i = 0; i < signals.length; i++) {
+          var s = signals[i];
+          if (!s.isRed) continue;
+          var dx = x - s.x, dz = z - s.z;
+          var d2 = dx * dx + dz * dz;
+          if (d2 > 64 && d2 < 324) return true;
+        }
+        return false;
       }
     };
   }
