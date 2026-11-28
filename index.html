@@ -281,6 +281,7 @@
     <div class="pill"><span class="pill-lbl">EARNINGS</span><span class="pill-val" id="earn-val">₹0</span></div>
     <div class="pill"><span class="pill-lbl">BEST</span><span class="pill-val" id="best-val">₹0</span></div>
     <div class="pill"><span class="pill-lbl">SPEED</span><span class="pill-val" id="spd-val">0 km/h</span></div>
+    <div class="pill"><span class="pill-lbl">AUTO HP</span><span class="pill-val" id="hp-val">100%</span></div>
     <div class="pill"><span class="pill-lbl">WANTED</span><span class="pill-val" id="wanted-val">☆☆☆☆☆</span></div>
   </div>
   <div class="pill-row">
@@ -1322,11 +1323,24 @@
   /* ==================== PLAYER AUTO ==================== */
   var autoRig = window.buildCartoonAuto(shadowTex);
   var player = {
-    x: 0, z: 0, y: 0.14, vy: 0, yaw: 0, speed: 0, steer: 0,
+    x: 0, z: 0, y: 0.14, vy: 0, yaw: 0, speed: 0, steer: 0, hp: 100,
     group: autoRig.group, bodyGroup: autoRig.bodyGroup,
     headlight: autoRig.headlight, glowCone: autoRig.glowCone, hornRing: autoRig.hornRing, hornT: 0,
     wheels: autoRig.wheels, autoRig: autoRig
   };
+
+  // Repair Garages at Secunderabad & HITEC City
+  var GARAGES = [ll2xz(17.4339, 78.4772), ll2xz(17.4486, 78.3910)].map(function (pt) {
+    var nr = nearestRoadInfo(pt.x, pt.z);
+    var pad = new THREE.Mesh(
+      new THREE.RingGeometry(3.2, 4.2, 24),
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff, side: THREE.DoubleSide })
+    );
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(nr.x, 0.22, nr.z);
+    scene.add(pad);
+    return { x: nr.x, z: nr.z, cd: 0 };
+  });
   (function spawnPlayerAuto() {
     // Spawn in left-hand lane of Tank Bund (roadPaths[0] midpoint)
     var sp = pathPoint(roadPaths[0], roadPaths[0].len * 0.5);
@@ -1815,6 +1829,8 @@
 
   /* ==================== CAMERAS ==================== */
   var CAM_MODES = ['CHASE', 'TOP-DOWN', 'CINEMATIC', 'DRIVER', 'CLOSE-UP'];
+  var CHASE_DISTS = [{ name: 'NEAR', d: 6.4, h: 3.1 }, { name: 'MED', d: 8.0, h: 3.6 }, { name: 'FAR', d: 10.6, h: 4.5 }];
+  var chaseDistIdx = 1;
   var camMode = 0, prevCamMode = 0, pickupCamT = 0, introCamT = 2.6, camShake = 0;
   var camPos = new THREE.Vector3(player.x, 8, player.z - 12);
   var camTarget = new THREE.Vector3(player.x, 1.5, player.z);
@@ -1844,9 +1860,10 @@
       pickupCamT -= dt;
       desPos.set(player.x + Math.cos(player.yaw) * 6.5 + fx * 2, 2.8, player.z - Math.sin(player.yaw) * 6.5 + fz * 2);
       desTgt.set(player.x, 1.4, player.z);
-    } else if (camMode === 0) { // Tighter, lower GTA Chase Cam with turn look-ahead
+    } else if (camMode === 0) { // Tighter, lower GTA Chase Cam with adjustable distance & turn look-ahead
+      var cd = CHASE_DISTS[chaseDistIdx];
       var turnLook = ((keys.left ? 1 : 0) - (keys.right ? 1 : 0)) * 1.4;
-      desPos.set(player.x - fx * 7.8 * lookBack, 3.5, player.z - fz * 7.8 * lookBack);
+      desPos.set(player.x - fx * cd.d * lookBack, cd.h, player.z - fz * cd.d * lookBack);
       desTgt.set(player.x + fx * 6.5 * lookBack + Math.cos(player.yaw) * turnLook, 1.45, player.z + fz * 6.5 * lookBack - Math.sin(player.yaw) * turnLook);
       camera.fov = lerp(camera.fov, 58 + Math.abs(player.speed) * 0.68, clamp(dt * 4, 0, 1));
       camera.updateProjectionMatrix();
@@ -1925,6 +1942,10 @@
     if (k === 'l') keys.look = true;
     if (k === 'h') triggerHorn();
     if (k === 'c') cycleCamera();
+    if (k === 'v') {
+      chaseDistIdx = (chaseDistIdx + 1) % CHASE_DISTS.length;
+      showToast('📷 Chase Distance: ' + CHASE_DISTS[chaseDistIdx].name, 'good');
+    }
     if (k === 'r') toggleRain();
     if (k === 'm') {
       AU.musicOn = !AU.musicOn;
@@ -2015,7 +2036,14 @@
   function addFine(amt, msg, heat) {
     earnings = Math.max(0, earnings - amt);
     tripPenalties += amt;
-    camShake = 0.8;
+    camShake = Math.max(camShake, 0.8);
+    player.hp = Math.max(0, player.hp - Math.min(22, Math.round(amt * 0.12)));
+    if (player.hp <= 0) {
+      player.hp = 100;
+      player.speed = 0;
+      earnings = Math.max(0, earnings - 200);
+      showToast('🔧 Auto Wrecked! Emergency Repair -₹200', 'bad');
+    }
     AU.thud();
     showToast(msg, 'bad');
     if (heat) addHeat(heat);
@@ -2035,6 +2063,12 @@
     $('earn-val').textContent = '₹' + earnings;
     $('best-val').textContent = '₹' + bestScore;
     $('spd-val').textContent = Math.round(Math.abs(player.speed) * 3.6) + ' km/h';
+    var hpEl = $('hp-val');
+    if (hpEl) {
+      var hpPct = Math.round(clamp(player.hp, 0, 100));
+      hpEl.textContent = hpPct + '%';
+      hpEl.style.color = hpPct < 30 ? '#ff5252' : (hpPct < 60 ? '#ffd54f' : '#69f0ae');
+    }
 
     var stStr = '';
     for (var i = 0; i < 5; i++) stStr += i < wantedStars ? '★' : '☆';
@@ -2320,7 +2354,25 @@
     }
 
     player.x = nx; player.z = nz;
-    if (vehicleFX) vehicleFX.update(dt, player, drifting || (Math.abs(steerInput) > 0.5 && Math.abs(player.speed) > 15));
+    if (vehicleFX) {
+      vehicleFX.update(dt, player, drifting || (Math.abs(steerInput) > 0.5 && Math.abs(player.speed) > 15));
+      if (player.hp < 45 && Math.random() < dt * 6) {
+        vehicleFX.emitSparks(player.x + Math.sin(player.yaw) * 1.1, 1.15, player.z + Math.cos(player.yaw) * 1.1, 0x37474f, 1);
+      }
+    }
+
+    // Repair Garages check
+    for (var gi = 0; gi < GARAGES.length; gi++) {
+      var g = GARAGES[gi];
+      if (g.cd > 0) g.cd -= dt;
+      if (g.cd <= 0 && player.hp < 99 && dist2(player.x, player.z, g.x, g.z) < 25) {
+        g.cd = 6;
+        player.hp = 100;
+        earnings = Math.max(0, earnings - 100);
+        AU.cash();
+        showToast('🔧 Auto Repaired! 100% HP (-₹100)', 'good');
+      }
+    }
 
     // Speed breaker hop
     for (var sbi = 0; sbi < speedBreakers.length; sbi++) {
