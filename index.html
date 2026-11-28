@@ -1701,8 +1701,8 @@
   }
 
   /* ==================== CAMERAS ==================== */
-  var CAM_MODES = ['CHASE', 'TOP-DOWN', 'CINEMATIC', 'DRIVER'];
-  var camMode = 0, prevCamMode = 0, pickupCamT = 0, camShake = 0;
+  var CAM_MODES = ['CHASE', 'TOP-DOWN', 'CINEMATIC', 'DRIVER', 'CLOSE-UP'];
+  var camMode = 0, prevCamMode = 0, pickupCamT = 0, introCamT = 2.6, camShake = 0;
   var camPos = new THREE.Vector3(player.x, 8, player.z - 12);
   var camTarget = new THREE.Vector3(player.x, 1.5, player.z);
   var raycaster = new THREE.Raycaster();
@@ -1721,9 +1721,14 @@
     var desPos = new THREE.Vector3(), desTgt = new THREE.Vector3();
     var lookBack = keys.look ? -1 : 1;
 
-    if (pickupCamT > 0) {
+    if (started && introCamT > 0 && !keys.up && !keys.down) {
+      introCamT -= dt;
+      var a = introCamT * 1.1;
+      desPos.set(player.x + Math.cos(a) * 11, 5.5 + introCamT * 1.5, player.z + Math.sin(a) * 11);
+      desTgt.set(player.x, 1.5, player.z);
+    } else if (pickupCamT > 0) {
       pickupCamT -= dt;
-      desPos.set(player.x + Math.cos(player.yaw) * 7.5 + fx * 2, 3.2, player.z - Math.sin(player.yaw) * 7.5 + fz * 2);
+      desPos.set(player.x + Math.cos(player.yaw) * 6.5 + fx * 2, 2.8, player.z - Math.sin(player.yaw) * 6.5 + fz * 2);
       desTgt.set(player.x, 1.4, player.z);
     } else if (camMode === 0) { // Chase
       desPos.set(player.x - fx * 9.5 * lookBack, 4.4, player.z - fz * 9.5 * lookBack);
@@ -1736,10 +1741,13 @@
     } else if (camMode === 2) { // Cinematic
       desPos.set(player.x - fx * 6 + Math.cos(player.yaw) * 7, 2.3, player.z - fz * 6 - Math.sin(player.yaw) * 7);
       desTgt.set(player.x + fx * 4, 1.3, player.z + fz * 4);
-    } else { // Driver
+    } else if (camMode === 3) { // Driver
       var bob = Math.sin(t * 28) * 0.02 * (1 + Math.abs(player.speed) * 0.15);
       desPos.set(player.x + fx * 0.35, 1.75 + bob, player.z + fz * 0.35);
       desTgt.set(player.x + fx * 18 * lookBack, 1.45, player.z + fz * 18 * lookBack);
+    } else { // Close-Up Showcase
+      desPos.set(player.x - fx * 4.8 + Math.cos(player.yaw) * 2.8, 2.1, player.z - fz * 4.8 - Math.sin(player.yaw) * 2.8);
+      desTgt.set(player.x + fx * 1.5, 1.2, player.z + fz * 1.5);
     }
 
     // Raycast against buildings to prevent wall clipping (in Chase/Cinematic)

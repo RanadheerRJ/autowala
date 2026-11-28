@@ -201,6 +201,18 @@
     hornRing.position.y = 0.16;
     group.add(hornRing);
 
+    // Pooled cartoon exhaust smoke puffs
+    var puffPool = [];
+    var puffGeo = new THREE.SphereGeometry(0.14, 7, 6);
+    var puffMat = new THREE.MeshBasicMaterial({ color: 0xeceff1, transparent: true, opacity: 0.55 });
+    for (var pi = 0; pi < 8; pi++) {
+      var pm = new THREE.Mesh(puffGeo, puffMat.clone());
+      pm.visible = false;
+      bodyGroup.add(pm);
+      puffPool.push({ m: pm, t: 0, life: 0 });
+    }
+    var puffSpawnCd = 0;
+
     return {
       group: group,
       bodyGroup: bodyGroup,
@@ -225,6 +237,36 @@
         indLMat.color.setHex(steerInput > 0.1 && blink ? 0xffab00 : 0x4e342e);
         indRMat.color.setHex(steerInput < -0.1 && blink ? 0xffab00 : 0x4e342e);
         brakeMat.color.setHex(braking ? 0xff1744 : 0x660000);
+
+        // Exhaust smoke puffs (object-pooled)
+        puffSpawnCd -= dt;
+        if (puffSpawnCd <= 0 && Math.abs(speed) > 1.5) {
+          puffSpawnCd = 0.11;
+          for (var k = 0; k < puffPool.length; k++) {
+            if (puffPool[k].life <= 0) {
+              puffPool[k].life = 0.55;
+              puffPool[k].t = 0;
+              puffPool[k].m.position.set(-0.45, 0.32, -1.45);
+              puffPool[k].m.scale.setScalar(0.6);
+              puffPool[k].m.visible = true;
+              break;
+            }
+          }
+        }
+        for (var j = 0; j < puffPool.length; j++) {
+          var pf = puffPool[j];
+          if (pf.life > 0) {
+            pf.t += dt;
+            var p = pf.t / pf.life;
+            if (p >= 1) { pf.life = 0; pf.m.visible = false; }
+            else {
+              pf.m.position.z -= dt * 2.6;
+              pf.m.position.y += dt * 0.9;
+              pf.m.scale.setScalar(0.6 + p * 1.5);
+              pf.m.material.opacity = (1 - p) * 0.5;
+            }
+          }
+        }
 
         // Animate driver & seated passenger
         driver.update(dt, t, 'drive', steerInput);
