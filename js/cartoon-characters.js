@@ -21,6 +21,8 @@
     hairCap: new THREE.SphereGeometry(0.315, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
     bun: new THREE.SphereGeometry(0.11, 8, 8),
     stache: new THREE.BoxGeometry(0.18, 0.04, 0.05),
+    brow: new THREE.BoxGeometry(0.095, 0.024, 0.03),
+    mouth: new THREE.SphereGeometry(0.045, 8, 6),
     cap: new THREE.CylinderGeometry(0.29, 0.26, 0.14, 12),
     capBrim: new THREE.BoxGeometry(0.34, 0.03, 0.22)
   };
@@ -87,6 +89,20 @@
     var nose = new THREE.Mesh(GEO.nose, mSkin);
     nose.position.set(0, 0.14, 0.29);
     this.headPivot.add(nose);
+
+    // Expressive eyebrows & mouth
+    this.browL = new THREE.Mesh(GEO.brow, mHair);
+    this.browL.position.set(-0.105, 0.285, 0.27);
+    this.headPivot.add(this.browL);
+    this.browR = new THREE.Mesh(GEO.brow, mHair);
+    this.browR.position.set(0.105, 0.285, 0.27);
+    this.headPivot.add(this.browR);
+
+    this.mouth = new THREE.Mesh(GEO.mouth, CM.toonMat(0x880e4f, { steps: 3 }));
+    this.mouth.scale.set(1.3, 0.45, 0.4);
+    this.mouth.position.set(0, 0.055, 0.275);
+    this.headPivot.add(this.mouth);
+    this.expression = 'neutral';
 
     // Hair / Turban / Police Cap / Mustache
     if (role === 'police') {
@@ -178,6 +194,30 @@
     }
   };
 
+  CartoonCharacter.prototype.setExpression = function (expr) {
+    this.expression = expr || 'neutral';
+    if (!this.mouth || !this.browL) return;
+    if (expr === 'surprised') {
+      this.browL.position.y = 0.315; this.browR.position.y = 0.315;
+      this.mouth.scale.set(0.85, 1.15, 0.5);
+    } else if (expr === 'happy') {
+      this.browL.position.y = 0.295; this.browR.position.y = 0.295;
+      this.mouth.scale.set(1.45, 0.55, 0.4);
+    } else {
+      this.browL.position.y = 0.285; this.browR.position.y = 0.285;
+      this.mouth.scale.set(1.2, 0.42, 0.4);
+    }
+  };
+
+  CartoonCharacter.prototype.dispose = function () {
+    // Shared geometries are kept; dispose per-instance materials safely
+    this.group.traverse(function (obj) {
+      if (obj.isMesh && obj.material && obj.material.dispose) {
+        obj.material.dispose();
+      }
+    });
+  };
+
   CartoonCharacter.prototype.update = function (dt, t, state, extra) {
     state = state || this.state;
     extra = extra || 0;
@@ -239,6 +279,16 @@
       this.headPivot.rotation.y = Math.sin(t * 1.8) * 0.25;
       this.armL.rotation.set(-0.65, 0, 0.15);
       this.armR.rotation.set(-0.65, 0, -0.15);
+    } else if (state === 'talk') {
+      var tk = Math.sin(t * 14 + this.phase);
+      this.torsoPivot.position.y = 0.78 + Math.sin(t * 3) * 0.015;
+      this.headPivot.rotation.x = Math.sin(t * 5) * 0.12;
+      this.headPivot.rotation.y = Math.sin(t * 2.5) * 0.2;
+      this.armL.rotation.set(-0.55 + Math.sin(t * 6) * 0.25, 0, 0.2);
+      this.armR.rotation.set(-0.65 - Math.sin(t * 6) * 0.25, 0, -0.2);
+      this.legL.rotation.x = 0;
+      this.legR.rotation.x = 0;
+      if (this.mouth) this.mouth.scale.set(1.1, 0.45 + Math.abs(tk) * 0.75, 0.45);
     } else if (state === 'drive') {
       // Driver holding the auto-rickshaw handlebars
       this.root.position.y = -0.26;

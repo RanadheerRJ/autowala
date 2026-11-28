@@ -10,6 +10,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="js/cartoon-materials.js"></script>
 <script src="js/cartoon-characters.js"></script>
+<script src="js/asset-manager.js"></script>
+<script src="js/character-manager.js"></script>
 <script src="js/cartoon-auto.js"></script>
 <script src="js/hyderabad-cartoon-env.js"></script>
 <style>
@@ -1358,8 +1360,15 @@
   }
   if (pedBodyIM.instanceColor) pedBodyIM.instanceColor.needsUpdate = true;
   scene.add(pedBodyIM); scene.add(pedHeadIM);
+  var charManager = window.CharacterManager ? new window.CharacterManager(scene, peds, pedBodyIM, pedHeadIM) : null;
 
   function updatePeds(dt, t) {
+    if (charManager) {
+      charManager.update(dt, t, player, pathPoint, ROAD_W, function () {
+        addFine(200, 'Arre bhai! Pedestrian ko bacha ke! -₹200', 2);
+      });
+      return;
+    }
     for (var i = 0; i < PED_N; i++) {
       var p = peds[i];
       p.s += p.spd * p.dir * dt;
