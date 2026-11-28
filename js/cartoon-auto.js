@@ -68,11 +68,25 @@
       bodyGroup.add(pil);
     });
 
-    // Interior seats (driver + rear passenger bench)
+    // Interior seats (driver + rear passenger bench) + dashboard & fare meter
     var seatMat = CM.toonMat(0x5d4037);
     var dSeat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.48), seatMat);
     dSeat.position.set(0, 0.88, 0.55);
     bodyGroup.add(dSeat);
+    var dash = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.24, 0.34), CM.toonMat(0x263238, { steps: 3 }));
+    dash.position.set(0, 1.18, 1.02);
+    bodyGroup.add(dash);
+    var meterBox = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.20, 0.16), mYellow);
+    meterBox.position.set(0.46, 1.36, 1.02);
+    bodyGroup.add(meterBox);
+    var meterLed = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.04), new THREE.MeshBasicMaterial({ color: 0x00e676 }));
+    meterLed.position.set(0.46, 1.36, 0.93);
+    bodyGroup.add(meterLed);
+    [-0.78, 0.78].forEach(function (mx) {
+      var mir = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.06), mChrome);
+      mir.position.set(mx, 1.48, 1.08);
+      bodyGroup.add(mir);
+    });
     var pBench = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.18, 0.58), seatMat);
     pBench.position.set(0, 0.90, -0.68);
     bodyGroup.add(pBench);
