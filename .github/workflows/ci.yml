@@ -1,4 +1,4 @@
-name: CI Smoke Test — Auto Wala 3D
+name: CI Validation & Browser Smoke Tests
 
 on:
   push:
@@ -15,7 +15,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Validate JS modules & index.html
+      - name: Static syntax, script references & DOM validation
         run: |
           for f in js/*.js; do
             echo "Checking $f"
@@ -24,6 +24,10 @@ jobs:
           node -e '
             const fs = require("fs");
             const html = fs.readFileSync("index.html", "utf8");
+            const scripts = [...html.matchAll(/<script src="(js\/[^"]+)"><\/script>/g)].map(x => x[1]);
+            for (const s of scripts) {
+              if (!fs.existsSync(s)) throw new Error("Missing local script: " + s);
+            }
             const m = html.match(/<script>([\s\S]*?)<\/script>/);
             if (!m) throw new Error("No inline script found");
             fs.writeFileSync("/tmp/inline_check.js", m[1]);
@@ -31,6 +35,31 @@ jobs:
             for (const r of m[1].matchAll(/(?:\$|document\.getElementById)\(\s*[\x27"]([^\x27"]+)[\x27"]\s*\)/g)) refs.add(r[1]);
             const missing = [...refs].filter(id => !html.includes(`id="${id}"`) && !html.includes(`id=\x27${id}\x27`));
             if (missing.length) throw new Error("Missing DOM IDs: " + missing.join(", "));
-            console.log("Verified", refs.size, "DOM IDs, 0 missing");
+            console.log("Verified", scripts.length, "local scripts and", refs.size, "DOM IDs");
           '
           node --check /tmp/inline_check.js
+
+  browser-smoke:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Playwright Chromium
+        run: |
+          npm init -y
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+      - name: Run Playwright smoke tests
+        run: |
+          python3 -m http.server 4173 &
+          SERVER_PID=$!
+          sleep 2
+          BASE_URL=http://127.0.0.1:4173 npx playwright test tests/smoke.spec.js
+          STATUS=$?
+          kill $SERVER_PID || true
+          exit $STATUS
