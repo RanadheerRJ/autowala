@@ -26,6 +26,7 @@
 <script src="js/city-gen.js"></script>
 <script src="js/vehicle-physics.js"></script>
 <script src="js/police-ai.js"></script>
+<script src="js/world-zones.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -305,6 +306,7 @@
 
 <!-- Minimap & Camera Badge -->
 <div id="minimap-wrap"><canvas id="minimap" width="150" height="150"></canvas></div>
+<div id="zone-badge" style="position:fixed;bottom:max(196px,calc(env(safe-area-inset-bottom) + 194px));left:max(14px,env(safe-area-inset-left));background:rgba(14,20,28,0.82);border:1px solid rgba(255,213,79,0.5);border-radius:10px;padding:3px 9px;font-size:11px;font-weight:800;color:#eceff1;z-index:20;pointer-events:none;letter-spacing:0.04em;">📍 TANK BUND · HUSSAIN SAGAR</div>
 <div id="cam-badge">📷 CHASE (C)</div>
 <div id="osm-attr">© OpenStreetMap contributors</div>
 
@@ -432,7 +434,10 @@
     { name: 'Old Mumbai Highway', pts: [[17.4156,78.4487],[17.4110,78.4250],[17.4080,78.4011],[17.4180,78.3880],[17.4350,78.3850]] },
     { name: 'Golconda - Tolichowki Rd', pts: [[17.3980,78.4200],[17.3900,78.4100],[17.3833,78.4011],[17.3920,78.3800],[17.3965,78.3750]] },
     { name: 'ORR West Link', pts: [[17.4486,78.3910],[17.4360,78.3580],[17.4160,78.3420],[17.3956,78.3350]] },
-    { name: 'Old City - Falaknuma Link', pts: [[17.3616,78.4747],[17.3665,78.4580],[17.3760,78.4350],[17.3833,78.4011]] }
+    { name: 'Old City - Falaknuma Link', pts: [[17.3616,78.4747],[17.3665,78.4580],[17.3760,78.4350],[17.3833,78.4011]] },
+    { name: 'Panjagutta - Somajiguda Link', pts: [[17.4370,78.4488],[17.4285,78.4655]] },
+    { name: 'Nampally - Abids Cross', pts: [[17.3914,78.4711],[17.3950,78.4790]] },
+    { name: 'Madhapur - Jubilee Link', pts: [[17.4405,78.4310],[17.4270,78.4200]] }
   ];
 
   var HUSSAIN_SAGAR = (function () { var p = ll2xz(17.4239, 78.4692); return { x: p.x, z: p.z, rx: 68, rz: 58 }; })();
@@ -890,8 +895,11 @@
 
   /* ==================== WORLD STATE: HYDERABAD ==================== */
   var colliders = [];
+  var colliderGrid = window.WorldZones ? new window.WorldZones.SpatialGrid(40) : null;
   function addCollider(x, z, hw, hd) {
-    colliders.push({ x: x, z: z, hw: hw, hd: hd });
+    var c = { x: x, z: z, hw: hw, hd: hd };
+    colliders.push(c);
+    if (colliderGrid) colliderGrid.insert(c);
   }
 
   // Ground vector fallback canvas (2048x2048)
@@ -2014,7 +2022,16 @@
   }
 
   var mmCtx = $('minimap').getContext('2d');
+  var currentZone = '';
   function updateHUD(t) {
+    if (window.WorldZones) {
+      var zName = window.WorldZones.getZoneName(player.x, player.z, ll2xz);
+      if (zName !== currentZone) {
+        currentZone = zName;
+        var zb = $('zone-badge');
+        if (zb) zb.textContent = '📍 ' + zName;
+      }
+    }
     $('earn-val').textContent = '₹' + earnings;
     $('best-val').textContent = '₹' + bestScore;
     $('spd-val').textContent = Math.round(Math.abs(player.speed) * 3.6) + ' km/h';
@@ -2265,9 +2282,10 @@
       nx = player.x; nz = player.z;
     }
 
-    // Building / Landmark AABB collisions with slide response & wall-scrape sparks
-    for (var i = 0; i < colliders.length; i++) {
-      var c = colliders[i];
+    // Building / Landmark AABB collisions via SpatialGrid (O(1) lookup) with slide response
+    var nearCols = colliderGrid ? colliderGrid.query(nx, nz) : colliders;
+    for (var i = 0; i < nearCols.length; i++) {
+      var c = nearCols[i];
       var ox = (c.hw + 0.9) - Math.abs(nx - c.x);
       var oz = (c.hd + 0.9) - Math.abs(nz - c.z);
       if (ox > 0 && oz > 0) {
