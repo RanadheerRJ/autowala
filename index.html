@@ -23,6 +23,7 @@
 <script src="js/vehicle-manager.js"></script>
 <script src="js/cartoon-auto.js"></script>
 <script src="js/hyderabad-cartoon-env.js"></script>
+<script src="js/city-gen.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -1159,6 +1160,7 @@
   });
 
   var trafficSignals = window.HyderabadCartoonEnv ? window.HyderabadCartoonEnv.createTrafficSignals(scene, roadPaths) : null;
+  var cityProps = window.CityGen ? window.CityGen.buildGrittyCityProps(scene, roadPaths, pathPoint, nearestRoadInfo, inLake, ROAD_W) : null;
 
   // Procedural City Buildings, Water Tanks, Trees, Streetlights, Scooters, Carts, Awnings, Garlands
   var hitecXZ = ll2xz(17.4486, 78.3910);
@@ -2095,6 +2097,7 @@
     roadMat.color.setHex(rainOn ? 0x78909c : 0xffffff);
     roadMat.roughness = rainOn ? 0.18 : 0.86;
     roadMat.metalness = rainOn ? 0.35 : 0.08;
+    if (cityProps) cityProps.setRain(rainOn);
     showToast(rainOn ? '🌧️ Hyderabad Monsoon ON!' : '☀️ Clear Sky', 'good');
   }
 
