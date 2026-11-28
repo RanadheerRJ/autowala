@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Rozha+One&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="js/cartoon-materials.js"></script>
 <script src="js/cartoon-characters.js"></script>
 <script src="js/asset-manager.js"></script>
@@ -272,6 +273,7 @@
     <div class="pill"><span class="pill-lbl">WANTED</span><span class="pill-val" id="wanted-val">☆☆☆☆☆</span></div>
   </div>
   <div class="pill-row">
+    <button class="hud-btn" id="btn-qual" title="Graphics Quality">⚙ MED</button>
     <button class="hud-btn" id="btn-sound" title="Toggle Sound">🔊 SOUND</button>
     <button class="hud-btn" id="btn-music" title="Toggle Music">🎵 MUSIC</button>
     <button class="hud-btn" id="btn-pause" title="Pause (P)">⏸</button>
@@ -718,8 +720,28 @@
 
   /* ==================== THREE SETUP ==================== */
   var canvas = $('c');
-  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  var renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+  } catch (e) {
+    document.body.innerHTML = '<div style="display:flex;height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;background:#101820;color:#ffd54f;font-family:sans-serif"><div><h1>WebGL Not Supported</h1><p style="color:#cfd8dc;margin-top:8px">Please enable hardware acceleration or use a modern browser to play Auto Wala 3D.</p></div></div>';
+    return;
+  }
+  var isMobileDevice = window.innerWidth <= 820 || ('ontouchstart' in window);
+  var QUAL_MODES = [
+    { name: 'LOW', dpr: 1, fogFar: 460 },
+    { name: 'MED', dpr: 1.5, fogFar: 600 },
+    { name: 'HIGH', dpr: 2, fogFar: 720 }
+  ];
+  var qualIdx = isMobileDevice ? 0 : 1;
+  function applyQuality() {
+    var q = QUAL_MODES[qualIdx];
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr));
+    if (scene && scene.fog) scene.fog.far = q.fogFar;
+    var qBtn = $('btn-qual');
+    if (qBtn) qBtn.textContent = '⚙ ' + q.name;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUAL_MODES[qualIdx].dpr));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputEncoding = THREE.sRGBEncoding;
 
@@ -1323,6 +1345,18 @@
           targetSpd = 0;
           v.honkCd -= dt;
           if (v.honkCd <= 0) { AU.horn(sp.type); v.honkCd = rand(2.5, 5); }
+        } else {
+          // Vehicle-to-vehicle safe following distance on same road & direction
+          for (var oi = 0; oi < allTraffic.length; oi++) {
+            var ov = allTraffic[oi];
+            if (ov === v || ov.road !== v.road || ov.dir !== v.dir) continue;
+            var gap = (ov.s - v.s) * v.dir;
+            if (gap > 0 && gap < (sp.l * 0.6 + ov.spec.l * 0.6 + 5.5)) {
+              targetSpd = Math.min(targetSpd, ov.curSpd * 0.85);
+              if (gap < (sp.l * 0.55 + ov.spec.l * 0.55 + 2.2)) targetSpd = 0;
+              break;
+            }
+          }
         }
         v.curSpd = lerp(v.curSpd, targetSpd, clamp(dt * 4, 0, 1));
         v.swerve = lerp(v.swerve, 0, clamp(dt * 2, 0, 1));
@@ -1863,6 +1897,12 @@
   });
   $('btn-resume').addEventListener('click', function () { togglePause(); });
   $('btn-pause').addEventListener('click', function () { togglePause(); });
+  $('btn-qual').addEventListener('click', function () {
+    qualIdx = (qualIdx + 1) % QUAL_MODES.length;
+    applyQuality();
+    showToast('⚙ Graphics Quality: ' + QUAL_MODES[qualIdx].name, 'good');
+  });
+  applyQuality();
   $('btn-sound').addEventListener('click', function () {
     AU.init(); AU.muted = !AU.muted;
     $('btn-sound').classList.toggle('off', AU.muted);
