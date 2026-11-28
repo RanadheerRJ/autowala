@@ -12,6 +12,7 @@
 <script src="js/cartoon-characters.js"></script>
 <script src="js/asset-manager.js"></script>
 <script src="js/character-manager.js"></script>
+<script src="js/vehicle-manager.js"></script>
 <script src="js/cartoon-auto.js"></script>
 <script src="js/hyderabad-cartoon-env.js"></script>
 <style>
@@ -1300,6 +1301,7 @@
     }
     trafficGroups.push({ spec: sp, bodyIM: bodyIM, cabIM: cabIM, shIM: shIM, list: list });
   });
+  var vehicleManager = window.VehicleManager ? new window.VehicleManager(scene, trafficGroups, allTraffic) : null;
 
   function updateTraffic(dt) {
     trafficGroups.forEach(function (tg) {
@@ -1345,6 +1347,7 @@
       tg.cabIM.instanceMatrix.needsUpdate = true;
       tg.shIM.instanceMatrix.needsUpdate = true;
     });
+    if (vehicleManager) vehicleManager.update(dt, performance.now() * 0.001, player);
   }
 
   /* ==================== PEDESTRIANS ==================== */

@@ -1,0 +1,36 @@
+name: CI Smoke Test — Auto Wala 3D
+
+on:
+  push:
+    branches: ["main", "arena/*"]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Validate JS modules & index.html
+        run: |
+          for f in js/*.js; do
+            echo "Checking $f"
+            node --check "$f"
+          done
+          node -e '
+            const fs = require("fs");
+            const html = fs.readFileSync("index.html", "utf8");
+            const m = html.match(/<script>([\s\S]*?)<\/script>/);
+            if (!m) throw new Error("No inline script found");
+            fs.writeFileSync("/tmp/inline_check.js", m[1]);
+            const refs = new Set();
+            for (const r of m[1].matchAll(/(?:\$|document\.getElementById)\(\s*[\x27"]([^\x27"]+)[\x27"]\s*\)/g)) refs.add(r[1]);
+            const missing = [...refs].filter(id => !html.includes(`id="${id}"`) && !html.includes(`id=\x27${id}\x27`));
+            if (missing.length) throw new Error("Missing DOM IDs: " + missing.join(", "));
+            console.log("Verified", refs.size, "DOM IDs, 0 missing");
+          '
+          node --check /tmp/inline_check.js
