@@ -6,25 +6,25 @@
 
   var CM = global.CartoonMaterials;
 
-  // Shared geometries for zero-allocation reuse
+  // Shared geometries for zero-allocation reuse (realistic-stylised proportions)
   var GEO = {
-    head: new THREE.SphereGeometry(0.30, 14, 12),
-    eyeWhite: new THREE.SphereGeometry(0.068, 8, 8),
-    pupil: new THREE.SphereGeometry(0.036, 8, 8),
-    nose: new THREE.SphereGeometry(0.045, 8, 6),
-    torso: new THREE.CylinderGeometry(0.24, 0.28, 0.62, 12),
-    hip: new THREE.SphereGeometry(0.27, 10, 8),
-    limb: new THREE.CylinderGeometry(0.075, 0.065, 0.44, 8),
-    hand: new THREE.SphereGeometry(0.075, 8, 8),
-    foot: new THREE.SphereGeometry(0.09, 8, 6),
-    turban: new THREE.TorusGeometry(0.25, 0.10, 8, 14),
-    hairCap: new THREE.SphereGeometry(0.315, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    bun: new THREE.SphereGeometry(0.11, 8, 8),
-    stache: new THREE.BoxGeometry(0.18, 0.04, 0.05),
-    brow: new THREE.BoxGeometry(0.095, 0.024, 0.03),
-    mouth: new THREE.SphereGeometry(0.045, 8, 6),
-    cap: new THREE.CylinderGeometry(0.29, 0.26, 0.14, 12),
-    capBrim: new THREE.BoxGeometry(0.34, 0.03, 0.22)
+    head: new THREE.SphereGeometry(0.22, 14, 12),
+    eyeWhite: new THREE.SphereGeometry(0.044, 8, 8),
+    pupil: new THREE.SphereGeometry(0.024, 8, 8),
+    nose: new THREE.SphereGeometry(0.032, 8, 6),
+    torso: new THREE.CylinderGeometry(0.22, 0.24, 0.68, 12),
+    hip: new THREE.SphereGeometry(0.23, 10, 8),
+    limb: new THREE.CylinderGeometry(0.068, 0.056, 0.52, 8),
+    hand: new THREE.SphereGeometry(0.062, 8, 8),
+    foot: new THREE.SphereGeometry(0.082, 8, 6),
+    turban: new THREE.TorusGeometry(0.19, 0.08, 8, 14),
+    hairCap: new THREE.SphereGeometry(0.232, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    bun: new THREE.SphereGeometry(0.09, 8, 8),
+    stache: new THREE.BoxGeometry(0.14, 0.032, 0.04),
+    brow: new THREE.BoxGeometry(0.072, 0.018, 0.025),
+    mouth: new THREE.SphereGeometry(0.035, 8, 6),
+    cap: new THREE.CylinderGeometry(0.22, 0.20, 0.12, 12),
+    capBrim: new THREE.BoxGeometry(0.26, 0.026, 0.18)
   };
 
   var SKIN_TONES = [0xd49464, 0xc68652, 0xb87544, 0xe0a578];

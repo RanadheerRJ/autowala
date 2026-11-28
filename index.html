@@ -9,6 +9,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Rozha+One&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="js/postfx.js"></script>
 <script src="js/cartoon-materials.js"></script>
 <script src="js/cartoon-characters.js"></script>
 <script src="js/asset-manager.js"></script>
@@ -16,6 +23,9 @@
 <script src="js/vehicle-manager.js"></script>
 <script src="js/cartoon-auto.js"></script>
 <script src="js/hyderabad-cartoon-env.js"></script>
+<script src="js/city-gen.js"></script>
+<script src="js/vehicle-physics.js"></script>
+<script src="js/police-ai.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -734,10 +744,21 @@
     { name: 'HIGH', dpr: 2, fogFar: 720 }
   ];
   var qualIdx = isMobileDevice ? 0 : 1;
+  if (window.CartoonMaterials && window.CartoonMaterials.setLowQuality) {
+    window.CartoonMaterials.setLowQuality(qualIdx === 0);
+  }
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.shadowMap.enabled = qualIdx > 0;
+  renderer.shadowMap.type = qualIdx === 2 ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
   function applyQuality() {
     var q = QUAL_MODES[qualIdx];
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr));
+    renderer.shadowMap.enabled = qualIdx > 0;
+    renderer.shadowMap.type = qualIdx === 2 ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
+    renderer.shadowMap.needsUpdate = true;
     if (scene && scene.fog) scene.fog.far = q.fogFar;
+    if (postFX) postFX.setQuality(q.name);
     var qBtn = $('btn-qual');
     if (qBtn) qBtn.textContent = '⚙ ' + q.name;
   }
@@ -746,15 +767,27 @@
   renderer.outputEncoding = THREE.sRGBEncoding;
 
   var scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xcfe8ff);
-  scene.fog = new THREE.Fog(0xcfe8ff, 120, 620);
+  scene.background = new THREE.Color(0xd99b6c);
+  scene.fog = new THREE.Fog(0xd99b6c, 110, 600);
 
   var camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, 900);
-  var hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x6d5e4f, 0.85);
+  var postFX = window.PostFX ? new window.PostFX(renderer, scene, camera) : null;
+  var hemiLight = new THREE.HemisphereLight(0xffddb0, 0x3b3530, 0.72);
   scene.add(hemiLight);
-  var sunLight = new THREE.DirectionalLight(0xfff5e0, 0.95);
-  sunLight.position.set(160, 260, 120);
+  var sunLight = new THREE.DirectionalLight(0xffd093, 1.15);
+  sunLight.position.set(160, 120, 120);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 1024;
+  sunLight.shadow.mapSize.height = 1024;
+  sunLight.shadow.camera.near = 20;
+  sunLight.shadow.camera.far = 380;
+  sunLight.shadow.camera.left = -65;
+  sunLight.shadow.camera.right = 65;
+  sunLight.shadow.camera.top = 65;
+  sunLight.shadow.camera.bottom = -65;
+  sunLight.shadow.bias = -0.0005;
   scene.add(sunLight);
+  scene.add(sunLight.target);
 
   var cartoonSky = window.CartoonMaterials ? window.CartoonMaterials.createCartoonSky(scene) : null;
 
@@ -762,6 +795,7 @@
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    if (postFX) postFX.setSize(window.innerWidth, window.innerHeight);
   });
 
   /* ==================== TEXTURES ==================== */
@@ -1029,8 +1063,8 @@
     return geo;
   }
 
-  var roadMat = new THREE.MeshLambertMaterial({ map: roadAsphalt, side: THREE.DoubleSide });
-  var paveMat = new THREE.MeshLambertMaterial({ map: paveTex, side: THREE.DoubleSide });
+  var roadMat = new THREE.MeshStandardMaterial({ map: roadAsphalt, roughness: 0.86, metalness: 0.08, side: THREE.DoubleSide });
+  var paveMat = new THREE.MeshStandardMaterial({ map: paveTex, roughness: 0.92, metalness: 0.04, side: THREE.DoubleSide });
   var capRoadGeo = new THREE.CircleGeometry(ROAD_W / 2, 16);
   var capPaveGeo = new THREE.CircleGeometry(ROAD_W / 2 + 2.6, 16);
   var capRoadMat = new THREE.MeshLambertMaterial({ color: 0x2b2f36, side: THREE.DoubleSide });
@@ -1128,6 +1162,7 @@
   });
 
   var trafficSignals = window.HyderabadCartoonEnv ? window.HyderabadCartoonEnv.createTrafficSignals(scene, roadPaths) : null;
+  var cityProps = window.CityGen ? window.CityGen.buildGrittyCityProps(scene, roadPaths, pathPoint, nearestRoadInfo, inLake, ROAD_W) : null;
 
   // Procedural City Buildings, Water Tanks, Trees, Streetlights, Scooters, Carts, Awnings, Garlands
   var hitecXZ = ll2xz(17.4486, 78.3910);
@@ -1180,7 +1215,10 @@
     }
   }
 
-  var bldMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ map: buildTex }), bMats.length);
+  var bldMat = new THREE.MeshStandardMaterial({ map: buildTex, roughness: 0.82, metalness: 0.14, emissive: new THREE.Color(0x000000), emissiveIntensity: 0 });
+  var bldMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), bldMat, bMats.length);
+  bldMesh.castShadow = true;
+  bldMesh.receiveShadow = true;
   bMats.forEach(function (m, i) { bldMesh.setMatrixAt(i, m); bldMesh.setColorAt(i, bColors[i]); });
   if (bldMesh.instanceColor) bldMesh.instanceColor.needsUpdate = true;
   scene.add(bldMesh);
@@ -1478,6 +1516,7 @@
   }
 
   /* ==================== POLICE SQUAD (GTA-style) ==================== */
+  var policeAI = window.PoliceAI ? new window.PoliceAI(scene) : null;
   var wantedPts = 0, wantedStars = 0, wrongWayT = 0, overSpdT = 0, bustedT = 0, bustedActive = false;
   var POLICE_HUBS = [
     ll2xz(17.4339, 78.4772), // Secunderabad
@@ -1637,6 +1676,26 @@
     } else {
       bustedT = Math.max(0, bustedT - dt * 1.5);
     }
+
+    // Roadblocks (3★+) & "Lose the cops" search-radius cooldown
+    if (policeAI) {
+      policeAI.update(
+        dt, t, player, policeJeeps, wantedStars, nearestRoadInfo,
+        function onHitBarricade() {
+          player.speed *= 0.25;
+          camShake = 1.0;
+          addFine(150, '🚧 Police roadblock hit! -₹150', 0.5);
+        },
+        function onEvadeTick(edt) {
+          var prevStars = wantedStars;
+          wantedPts = Math.max(0, wantedPts - edt * 0.35);
+          wantedStars = clamp(Math.floor(wantedPts / 2.2), 0, 5);
+          if (prevStars > 0 && wantedStars === 0) {
+            showToast('🕶️ Lost the cops!', 'good');
+          }
+        }
+      );
+    }
   }
 
   function triggerBusted() {
@@ -1777,10 +1836,11 @@
       pickupCamT -= dt;
       desPos.set(player.x + Math.cos(player.yaw) * 6.5 + fx * 2, 2.8, player.z - Math.sin(player.yaw) * 6.5 + fz * 2);
       desTgt.set(player.x, 1.4, player.z);
-    } else if (camMode === 0) { // Chase
-      desPos.set(player.x - fx * 9.5 * lookBack, 4.4, player.z - fz * 9.5 * lookBack);
-      desTgt.set(player.x + fx * 6 * lookBack, 1.6, player.z + fz * 6 * lookBack);
-      camera.fov = lerp(camera.fov, 58 + Math.abs(player.speed) * 0.65, clamp(dt * 4, 0, 1));
+    } else if (camMode === 0) { // Tighter, lower GTA Chase Cam with turn look-ahead
+      var turnLook = ((keys.left ? 1 : 0) - (keys.right ? 1 : 0)) * 1.4;
+      desPos.set(player.x - fx * 7.8 * lookBack, 3.5, player.z - fz * 7.8 * lookBack);
+      desTgt.set(player.x + fx * 6.5 * lookBack + Math.cos(player.yaw) * turnLook, 1.45, player.z + fz * 6.5 * lookBack - Math.sin(player.yaw) * turnLook);
+      camera.fov = lerp(camera.fov, 58 + Math.abs(player.speed) * 0.68, clamp(dt * 4, 0, 1));
       camera.updateProjectionMatrix();
     } else if (camMode === 1) { // Top-Down
       desPos.set(player.x - fx * 4, 34 + Math.abs(player.speed) * 0.9, player.z - fz * 4);
@@ -1858,6 +1918,11 @@
     if (k === 'h') triggerHorn();
     if (k === 'c') cycleCamera();
     if (k === 'r') toggleRain();
+    if (k === 'm') {
+      AU.musicOn = !AU.musicOn;
+      $('btn-music').classList.toggle('off', !AU.musicOn);
+      showToast(AU.musicOn ? '📻 Radio: HYD DHOL FM' : '📻 Radio: OFF', 'good');
+    }
     if (k === 'p' || e.key === 'Escape') togglePause();
   });
   window.addEventListener('keyup', function (e) {
@@ -2040,7 +2105,7 @@
   }
 
   /* ==================== DAY/NIGHT + RAIN ==================== */
-  var dayTime = 0.28; // 0..1 over 5 minutes (300s)
+  var dayTime = 0.06; // Warm golden-hour default (0..1 over 5 minutes)
   var rainOn = false;
   var RAIN_N = 1400;
   var rainGeo = new THREE.BufferGeometry();
@@ -2058,33 +2123,43 @@
   function toggleRain() {
     rainOn = !rainOn;
     rainPoints.visible = rainOn;
-    roadMat.color.setHex(rainOn ? 0x90a4ae : 0xffffff);
+    roadMat.color.setHex(rainOn ? 0x78909c : 0xffffff);
+    roadMat.roughness = rainOn ? 0.18 : 0.86;
+    roadMat.metalness = rainOn ? 0.35 : 0.08;
+    if (cityProps) cityProps.setRain(rainOn);
     showToast(rainOn ? '🌧️ Hyderabad Monsoon ON!' : '☀️ Clear Sky', 'good');
   }
 
-  var skyDay = new THREE.Color(0xcfe8ff), skyDusk = new THREE.Color(0xff9e66), skyNight = new THREE.Color(0x0d1b2a);
+  var skyDay = new THREE.Color(0x9ec0cf), skyDusk = new THREE.Color(0xd98a54), skyNight = new THREE.Color(0x091322);
   var tmpSky = new THREE.Color();
 
   function updateDayNightRain(dt) {
     dayTime = (dayTime + dt / 300) % 1;
     var sunAng = dayTime * Math.PI * 2;
     var elev = Math.sin(sunAng);
-    sunLight.position.set(Math.cos(sunAng) * 260, Math.max(20, elev * 260), 120);
-    sunLight.intensity = clamp(elev * 1.1 + 0.15, 0.12, 1.0);
-    hemiLight.intensity = clamp(elev * 0.65 + 0.35, 0.25, 0.9);
+    var sunOffX = Math.cos(sunAng) * 180;
+    var sunOffY = Math.max(24, elev * 200);
+    sunLight.position.set(player.x + sunOffX, sunOffY, player.z + 110);
+    sunLight.target.position.set(player.x, 0, player.z);
+    sunLight.intensity = clamp(elev * 1.15 + 0.18, 0.10, 1.2);
+    hemiLight.intensity = clamp(elev * 0.6 + 0.32, 0.22, 0.85);
 
-    if (elev > 0.2) tmpSky.copy(skyDay);
-    else if (elev > -0.1) tmpSky.copy(skyDusk).lerp(skyDay, (elev + 0.1) / 0.3);
+    if (elev > 0.25) tmpSky.copy(skyDay);
+    else if (elev > -0.1) tmpSky.copy(skyDusk).lerp(skyDay, (elev + 0.1) / 0.35);
     else tmpSky.copy(skyNight).lerp(skyDusk, clamp((elev + 0.35) / 0.25, 0, 1));
-    if (rainOn) tmpSky.multiplyScalar(0.75);
+    if (rainOn) tmpSky.multiplyScalar(0.68);
     scene.background.copy(tmpSky);
     scene.fog.color.copy(tmpSky);
 
     var isNight = elev < 0.08;
-    player.headlight.intensity = isNight ? 2.2 : 0;
-    player.glowCone.material.opacity = isNight ? 0.16 : 0;
-    lampMat.color.setHex(isNight ? 0xffe082 : 0x78909c);
-    if (cartoonSky) cartoonSky.update(dt, elev, rainOn);
+    player.headlight.intensity = isNight ? 2.8 : 0;
+    player.glowCone.material.opacity = isNight ? 0.20 : 0;
+    lampMat.color.setHex(isNight ? 0xffab40 : 0x607d8b);
+    if (bldMat) {
+      bldMat.emissive.setHex(isNight ? 0xffb74d : 0x000000);
+      bldMat.emissiveIntensity = isNight ? 0.22 : 0;
+    }
+    if (cartoonSky) cartoonSky.update(dt, elev, rainOn, sunLight.position);
 
     if (rainOn) {
       var arr = rainGeo.attributes.position.array;
@@ -2157,24 +2232,27 @@
   }
 
   /* ==================== PLAYER PHYSICS ==================== */
+  var vehicleFX = window.VehicleFX ? new window.VehicleFX(scene) : null;
   var crashCd = 0, bellCd = 0;
   function updatePlayer(dt) {
     if (crashCd > 0) crashCd -= dt;
     if (bellCd > 0) bellCd -= dt;
 
     var accel = 0;
-    if (keys.up) accel = 13.5;
-    else if (keys.down) accel = player.speed > 0.5 ? -20 : -7.5;
+    if (keys.up) accel = 16.5;
+    else if (keys.down) accel = player.speed > 0.5 ? -24 : -8.5;
 
     player.speed += accel * dt;
-    if (keys.brake) player.speed *= Math.max(0, 1 - 6 * dt);
-    else if (!keys.up && !keys.down) player.speed *= Math.max(0, 1 - 1.8 * dt);
-    player.speed = clamp(player.speed, -6, 17);
+    var drifting = Boolean(keys.brake && Math.abs(player.speed) > 5);
+    if (keys.brake) player.speed *= Math.max(0, 1 - 3.6 * dt);
+    else if (!keys.up && !keys.down) player.speed *= Math.max(0, 1 - 1.6 * dt);
+    player.speed = clamp(player.speed, -7, 22);
 
     var steerInput = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
-    var steerFactor = clamp(Math.abs(player.speed) / 4.5, 0, 1) * (player.speed >= 0 ? 1 : -1);
-    var damp = 1 / (1 + Math.abs(player.speed) * 0.045);
-    player.yaw += steerInput * 2.35 * steerFactor * damp * dt;
+    var steerFactor = clamp(Math.abs(player.speed) / 4.2, 0, 1) * (player.speed >= 0 ? 1 : -1);
+    var damp = 1 / (1 + Math.abs(player.speed) * 0.038);
+    var driftBoost = drifting ? 1.45 : 1.0;
+    player.yaw += steerInput * 2.45 * steerFactor * damp * driftBoost * dt;
 
     var nx = player.x + Math.sin(player.yaw) * player.speed * dt;
     var nz = player.z + Math.cos(player.yaw) * player.speed * dt;
@@ -2187,35 +2265,44 @@
       nx = player.x; nz = player.z;
     }
 
-    // Building / Landmark AABB collisions
+    // Building / Landmark AABB collisions with slide response & wall-scrape sparks
     for (var i = 0; i < colliders.length; i++) {
       var c = colliders[i];
-      if (Math.abs(nx - c.x) < c.hw + 0.9 && Math.abs(nz - c.z) < c.hd + 0.9) {
-        if (crashCd <= 0 && Math.abs(player.speed) > 3.5) {
-          crashCd = 1.2;
-          addFine(50, '💥 Building se takkar! -₹50', 0.6);
+      var ox = (c.hw + 0.9) - Math.abs(nx - c.x);
+      var oz = (c.hd + 0.9) - Math.abs(nz - c.z);
+      if (ox > 0 && oz > 0) {
+        if (crashCd <= 0 && Math.abs(player.speed) > 4.0) {
+          crashCd = 1.1;
+          camShake = Math.min(1.2, Math.abs(player.speed) * 0.06);
+          addFine(50, '💥 Wall scrape! -₹50', 0.6);
+          if (vehicleFX) vehicleFX.emitSparks(nx, 0.8, nz, 0xffab40, 8);
         }
-        player.speed *= -0.35;
-        nx = player.x; nz = player.z;
+        // Slide along the shallower penetration axis
+        if (ox < oz) { nx = player.x; } else { nz = player.z; }
+        player.speed *= 0.65;
         break;
       }
     }
 
-    // Traffic collisions
+    // Traffic collisions (knock traffic aside)
     for (var ti = 0; ti < allTraffic.length; ti++) {
       var v = allTraffic[ti];
       if (dist2(nx, nz, v.x, v.z) < 4.4) {
         if (crashCd <= 0 && Math.abs(player.speed) > 3) {
           crashCd = 1.2;
+          camShake = Math.min(1.2, Math.abs(player.speed) * 0.065);
           addFine(50, '💥 Traffic mein thok diya! -₹50', 0.8);
+          if (vehicleFX) vehicleFX.emitSparks(nx, 0.7, nz, 0xffd54f, 6);
         }
-        player.speed *= -0.4;
+        v.swerve = (Math.random() < 0.5 ? 2.6 : -2.6);
+        player.speed *= -0.3;
         nx = player.x; nz = player.z;
         break;
       }
     }
 
     player.x = nx; player.z = nz;
+    if (vehicleFX) vehicleFX.update(dt, player, drifting || (Math.abs(steerInput) > 0.5 && Math.abs(player.speed) > 15));
 
     // Speed breaker hop
     for (var sbi = 0; sbi < speedBreakers.length; sbi++) {
@@ -2282,7 +2369,8 @@
     }
     updateCamera(dt, t);
     updateHUD(t);
-    renderer.render(scene, camera);
+    if (postFX) postFX.render(t, Math.min(1, Math.abs(player.speed) / 17));
+    else renderer.render(scene, camera);
   }
   requestAnimationFrame(loop);
 })();
