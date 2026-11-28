@@ -36,6 +36,7 @@ A polished, family-friendly **3D Indian Cartoon Open-World** auto-rickshaw drivi
 | `C` | Cycle Camera (`CHASE` → `TOP-DOWN` → `CINEMATIC` → `DRIVER` → `CLOSE-UP`) |
 | `L` | Look Behind |
 | `R` | Toggle Monsoon Rain |
+| `M` | Toggle Radio (`HYD DHOL FM` / `OFF`) |
 | `P` / `Esc` | Pause / Resume |
 
 Mobile/touch controls automatically appear on touch devices and narrow screens (`≤ 820px`).
@@ -48,17 +49,23 @@ Mobile/touch controls automatically appear on touch devices and narrow screens (
 .
 ├── index.html                    # Main entry point, HUD, physics, AI & game loop
 ├── js/
-│   ├── cartoon-materials.js      # Toon shading gradients, Indian textures, sky & clouds
-│   ├── cartoon-characters.js     # Expressive articulated 3D cartoon character rigs
-│   ├── asset-manager.js          # GLB/GLTF loader with progress & procedural fallbacks
+│   ├── postfx.js                 # ACESFilmic + Bloom + Vignette/Grain/Chromatic post-FX
+│   ├── cartoon-materials.js      # Gritty PBR / Toon dual-style materials, sky & sun disc
+│   ├── cartoon-characters.js     # Realistic-stylised articulated 3D character rigs
+│   ├── asset-manager.js          # GLTFLoader + manifest, dedupe, timeouts & fallbacks
 │   ├── character-manager.js      # Distance-based LOD pool for 80 pedestrians
 │   ├── vehicle-manager.js        # Distance-based LOD pool for stylized Indian traffic
 │   ├── cartoon-auto.js           # Detailed animated player auto-rickshaw & exhaust pool
-│   └── hyderabad-cartoon-env.js  # Upgraded Hyderabad landmarks & traffic signals
+│   ├── hyderabad-cartoon-env.js  # Upgraded Hyderabad landmarks & traffic signals
+│   ├── city-gen.js               # Elevated Metro viaduct, bus stops, parked cars & puddles
+│   ├── vehicle-physics.js        # Handbrake drift, pooled skid-mark decals & scrape sparks
+│   └── police-ai.js              # 3★+ roadblock barricades & "Lose the cops" cooldown
+├── tests/
+│   └── smoke.spec.js             # Playwright desktop & mobile browser smoke tests
 ├── .nojekyll
 └── .github/workflows/
-    ├── ci.yml                    # Automated JS syntax & DOM reference smoke tests
-    └── pages.yml                 # Automatic GitHub Pages deployment on main
+    ├── ci.yml                    # Automated JS syntax, DOM & Playwright smoke tests
+    └── pages.yml                 # Gated GitHub Pages deployment on main
 ```
 
 ---

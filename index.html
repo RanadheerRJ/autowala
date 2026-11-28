@@ -25,6 +25,7 @@
 <script src="js/hyderabad-cartoon-env.js"></script>
 <script src="js/city-gen.js"></script>
 <script src="js/vehicle-physics.js"></script>
+<script src="js/police-ai.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -1515,6 +1516,7 @@
   }
 
   /* ==================== POLICE SQUAD (GTA-style) ==================== */
+  var policeAI = window.PoliceAI ? new window.PoliceAI(scene) : null;
   var wantedPts = 0, wantedStars = 0, wrongWayT = 0, overSpdT = 0, bustedT = 0, bustedActive = false;
   var POLICE_HUBS = [
     ll2xz(17.4339, 78.4772), // Secunderabad
@@ -1673,6 +1675,26 @@
       if (bustedT >= 1.6) triggerBusted();
     } else {
       bustedT = Math.max(0, bustedT - dt * 1.5);
+    }
+
+    // Roadblocks (3★+) & "Lose the cops" search-radius cooldown
+    if (policeAI) {
+      policeAI.update(
+        dt, t, player, policeJeeps, wantedStars, nearestRoadInfo,
+        function onHitBarricade() {
+          player.speed *= 0.25;
+          camShake = 1.0;
+          addFine(150, '🚧 Police roadblock hit! -₹150', 0.5);
+        },
+        function onEvadeTick(edt) {
+          var prevStars = wantedStars;
+          wantedPts = Math.max(0, wantedPts - edt * 0.35);
+          wantedStars = clamp(Math.floor(wantedPts / 2.2), 0, 5);
+          if (prevStars > 0 && wantedStars === 0) {
+            showToast('🕶️ Lost the cops!', 'good');
+          }
+        }
+      );
     }
   }
 
@@ -1896,6 +1918,11 @@
     if (k === 'h') triggerHorn();
     if (k === 'c') cycleCamera();
     if (k === 'r') toggleRain();
+    if (k === 'm') {
+      AU.musicOn = !AU.musicOn;
+      $('btn-music').classList.toggle('off', !AU.musicOn);
+      showToast(AU.musicOn ? '📻 Radio: HYD DHOL FM' : '📻 Radio: OFF', 'good');
+    }
     if (k === 'p' || e.key === 'Escape') togglePause();
   });
   window.addEventListener('keyup', function (e) {
