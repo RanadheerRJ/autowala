@@ -10,6 +10,9 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="js/cartoon-materials.js"></script>
 <script src="js/cartoon-characters.js"></script>
+<script src="js/asset-manager.js"></script>
+<script src="js/character-manager.js"></script>
+<script src="js/vehicle-manager.js"></script>
 <script src="js/cartoon-auto.js"></script>
 <script src="js/hyderabad-cartoon-env.js"></script>
 <style>
@@ -1298,6 +1301,7 @@
     }
     trafficGroups.push({ spec: sp, bodyIM: bodyIM, cabIM: cabIM, shIM: shIM, list: list });
   });
+  var vehicleManager = window.VehicleManager ? new window.VehicleManager(scene, trafficGroups, allTraffic) : null;
 
   function updateTraffic(dt) {
     trafficGroups.forEach(function (tg) {
@@ -1343,6 +1347,7 @@
       tg.cabIM.instanceMatrix.needsUpdate = true;
       tg.shIM.instanceMatrix.needsUpdate = true;
     });
+    if (vehicleManager) vehicleManager.update(dt, performance.now() * 0.001, player);
   }
 
   /* ==================== PEDESTRIANS ==================== */
@@ -1358,8 +1363,15 @@
   }
   if (pedBodyIM.instanceColor) pedBodyIM.instanceColor.needsUpdate = true;
   scene.add(pedBodyIM); scene.add(pedHeadIM);
+  var charManager = window.CharacterManager ? new window.CharacterManager(scene, peds, pedBodyIM, pedHeadIM) : null;
 
   function updatePeds(dt, t) {
+    if (charManager) {
+      charManager.update(dt, t, player, pathPoint, ROAD_W, function () {
+        addFine(200, 'Arre bhai! Pedestrian ko bacha ke! -₹200', 2);
+      });
+      return;
+    }
     for (var i = 0; i < PED_N; i++) {
       var p = peds[i];
       p.s += p.spd * p.dir * dt;
@@ -1705,6 +1717,7 @@
   var camMode = 0, prevCamMode = 0, pickupCamT = 0, introCamT = 2.6, camShake = 0;
   var camPos = new THREE.Vector3(player.x, 8, player.z - 12);
   var camTarget = new THREE.Vector3(player.x, 1.5, player.z);
+  var _desPos = new THREE.Vector3(), _desTgt = new THREE.Vector3(), _rayOrig = new THREE.Vector3(), _rayDir = new THREE.Vector3();
   var raycaster = new THREE.Raycaster();
 
   function cycleCamera() {
@@ -1718,7 +1731,7 @@
 
   function updateCamera(dt, t) {
     var fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
-    var desPos = new THREE.Vector3(), desTgt = new THREE.Vector3();
+    var desPos = _desPos, desTgt = _desTgt;
     var lookBack = keys.look ? -1 : 1;
 
     if (started && introCamT > 0 && !keys.up && !keys.down) {
@@ -1752,15 +1765,15 @@
 
     // Raycast against buildings to prevent wall clipping (in Chase/Cinematic)
     if (camMode === 0 || camMode === 2) {
-      var origin = new THREE.Vector3(player.x, 1.8, player.z);
-      var dir = desPos.clone().sub(origin);
-      var dist = dir.length();
+      _rayOrig.set(player.x, 1.8, player.z);
+      _rayDir.copy(desPos).sub(_rayOrig);
+      var dist = _rayDir.length();
       if (dist > 0.5) {
-        raycaster.set(origin, dir.normalize());
+        raycaster.set(_rayOrig, _rayDir.normalize());
         raycaster.far = dist;
         var hits = raycaster.intersectObject(bldMesh, false);
         if (hits.length > 0 && hits[0].distance > 2) {
-          desPos.copy(origin).addScaledVector(dir, hits[0].distance - 0.8);
+          desPos.copy(_rayOrig).addScaledVector(_rayDir, hits[0].distance - 0.8);
         }
       }
     }

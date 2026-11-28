@@ -1,14 +1,31 @@
-# 🛺 Auto Wala 3D: Hyderabad GTA Edition
+# 🛺 Auto Wala 2.0 — 3D Indian Cartoon Open-World (Hyderabad Edition)
 
-A complete, playable, family-friendly 3D open-world Indian auto-rickshaw driving, passenger-fare, and GTA-style police-chase game built on **real Hyderabad geography + OpenStreetMap tiles** — zero build step, single self-contained `index.html`.
+A polished, family-friendly **3D Indian Cartoon Open-World** auto-rickshaw driving, passenger-fare, and GTA-style police-chase game set in **Hyderabad** — built with Three.js r128, modular zero-build JavaScript, and GitHub Pages auto-deployment.
 
 🌐 **Live Demo:** [https://ranadheerrj.github.io/autowala/](https://ranadheerrj.github.io/autowala/)
 
 ---
 
+## ✨ Key Features
+
+- **3D Indian Cartoon Visual Pipeline (`js/cartoon-materials.js`)**: Cel-shaded `MeshToonMaterial` with custom procedural gradient maps, painted Indian building facades, `"HORN OK PLEASE"` rear plate, gradient sky dome, and 24 drifting volumetric cartoon clouds.
+- **Expressive Animated Characters & LOD Pedestrian Pool (`js/cartoon-characters.js`, `js/character-manager.js`, `js/asset-manager.js`)**:
+  - Original rounded 3D Indian cartoon characters with blinking eyes, animated eyebrows & mouths (`neutral`, `happy`, `surprised`), and articulated animations (`idle`, `walk`, `run`, `jump`, `wave`, `talk`, `sit`, `drive`).
+  - Distance-based LOD pool renders the closest pedestrians with full animated cartoon rigs while distant pedestrians use lightweight `InstancedMesh` silhouettes for smooth mobile FPS.
+  - `AssetManager` supports GLB/GLTF loading with progress tracking and graceful procedural fallbacks.
+- **Detailed Animated Auto-Rickshaw (`js/cartoon-auto.js`)**:
+  - Physically steering front fork & handlebar, rotating rimmed wheels, 2-stroke suspension bounce, interior dashboard & glowing fare meter, side mirrors, headlights + glow cone, brake lights, blinking turn indicators, object-pooled exhaust smoke puffs, seated cartoon driver, and animated seated passenger.
+- **Stylized Cartoon Traffic LOD (`js/vehicle-manager.js`)**:
+  - Distance-based LOD pool for Indian auto-rickshaws, hatchbacks/sedans, RTC buses, trucks, and scooters with helmeted riders — complete with rotating wheels, headlights, and dynamic brake lights.
+- **Hyderabad Landmarks & Environment (`js/hyderabad-cartoon-env.js`)**:
+  - 14 stylized Hyderabad landmarks (Charminar, Tank Bund & Hussain Sagar with Buddha Statue island, HITEC City / Cyber Towers, Golconda Fort, Secunderabad Station, Ameerpet Metro, Salar Jung Museum, Banjara Hills, Jubilee Hills, etc.), 15 connected road corridors, animated intersection traffic signals, offline vector map + async OpenStreetMap tiles.
+- **Full GTA-Style Gameplay Preserved**:
+  - Passenger pickup/drop missions with Hinglish chatter, distance-scaled fares & speed tips, 1–5★ Wanted system with 5 police jeeps + helicopter + BUSTED modal, day/night cycle, monsoon rain, zoomed radar minimap, 5+ camera modes (`CHASE`, `TOP-DOWN`, `CINEMATIC`, `DRIVER`, `CLOSE-UP`, plus intro & pickup/drop-off cameras), Web Audio synthesizer, and responsive mobile touch controls.
+
+---
+
 ## 🎮 Controls
 
-### Desktop
 | Key | Action |
 |---|---|
 | `W` / `↑` | Accelerate |
@@ -16,41 +33,38 @@ A complete, playable, family-friendly 3D open-world Indian auto-rickshaw driving
 | `A` / `D` or `←` / `→` | Steer Left / Right |
 | `Space` | Handbrake |
 | `H` | Auto Horn (scatters cows, pedestrians & clears traffic) |
-| `C` | Cycle Camera (Chase → Top-Down → Cinematic → Driver) |
+| `C` | Cycle Camera (`CHASE` → `TOP-DOWN` → `CINEMATIC` → `DRIVER` → `CLOSE-UP`) |
 | `L` | Look Behind |
 | `R` | Toggle Monsoon Rain |
 | `P` / `Esc` | Pause / Resume |
 
-### Mobile / Touch
-- On-screen touch controls automatically appear on touch devices and narrow screens (`≤ 820px`): **◀ / ▶** steering, **GAS**, **BRK**, **🎺 HORN**, and **📷 CAM**.
+Mobile/touch controls automatically appear on touch devices and narrow screens (`≤ 820px`).
 
 ---
 
-## 🗺️ 14 Real Hyderabad Landmarks & 15 Connected Road Corridors
-- **Charminar** (with corner minarets, marigold garlands & temple bell chime)
-- **Hussain Sagar & Tank Bund** (with Buddha Statue island & bridge parapets)
-- **Secunderabad Station**
-- **HITEC City / Cyber Towers**
-- **Banjara Hills** & **Jubilee Hills**
-- **Mehdipatnam** & **Golconda Fort**
-- **Salar Jung Museum** & **Assembly**
-- **Necklace Rd / Sanjeevaiah Park**
-- **Ameerpet Metro**, **Durgam Cheruvu**, and **Kukatpally**
+## 🏗️ Modular Architecture (Zero-Build, GitHub Pages Ready)
 
----
-
-## ✨ Features
-- **Real Hyderabad Geo Projection + Live OSM Tiles** with instant offline vector map fallback.
-- **GTA-Style 1–5 Star Wanted System**: left-hand wrong-way detection, overspeeding, 5-jeep police squad with roadblocks at 3★+, police helicopter with searchlight at 2★+, and **BUSTED** modal.
-- **Passenger Missions & Hinglish Chatter**: pick up & drop off passengers across Hyderabad with distance-based fares, speed tips, and dynamic speech bubbles.
-- **Living City**: left-hand Indian traffic (autos, cars, RTC buses, trucks, scooters), pedestrians, sacred cows, Baraat wedding processions, and broken-down RTC buses.
-- **Day/Night Cycle & Monsoon Rain**: 5-minute 24-hour lighting cycle with automatic headlights/streetlights and toggleable monsoon rain.
-- **100% Procedural Web Audio**: 2-stroke auto engine, vehicle horns, cow moos, police sirens, radio squelch, and a procedural Indian dhol + sitar background loop.
+```text
+.
+├── index.html                    # Main entry point, HUD, physics, AI & game loop
+├── js/
+│   ├── cartoon-materials.js      # Toon shading gradients, Indian textures, sky & clouds
+│   ├── cartoon-characters.js     # Expressive articulated 3D cartoon character rigs
+│   ├── asset-manager.js          # GLB/GLTF loader with progress & procedural fallbacks
+│   ├── character-manager.js      # Distance-based LOD pool for 80 pedestrians
+│   ├── vehicle-manager.js        # Distance-based LOD pool for stylized Indian traffic
+│   ├── cartoon-auto.js           # Detailed animated player auto-rickshaw & exhaust pool
+│   └── hyderabad-cartoon-env.js  # Upgraded Hyderabad landmarks & traffic signals
+├── .nojekyll
+└── .github/workflows/
+    ├── ci.yml                    # Automated JS syntax & DOM reference smoke tests
+    └── pages.yml                 # Automatic GitHub Pages deployment on main
+```
 
 ---
 
 ## 🚀 Run Locally
-Simply open `index.html` in any modern browser, or serve the folder with any static server:
+Open `index.html` in a browser or serve locally:
 ```bash
 npx serve .
 ```
