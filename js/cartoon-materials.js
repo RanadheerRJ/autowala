@@ -1,8 +1,12 @@
 /* ============================================================================
-   js/cartoon-materials.js — Stylized 3D Indian Cartoon Shading & Sky Pipeline
+   js/cartoon-materials.js — Gritty Cinematic PBR / Toon Dual-Style Pipeline
    ============================================================================ */
 (function (global) {
   'use strict';
+
+  // STYLE switch: 'gritty' (default cinematic PBR) | 'toon' (legacy cartoon)
+  var STYLE = 'gritty';
+  var LOW_QUALITY = false;
 
   function makeToonGradient(steps) {
     var cv = document.createElement('canvas');
@@ -23,10 +27,42 @@
   var grad3 = makeToonGradient(3);
   var grad4 = makeToonGradient(4);
 
+  function desaturateColor(col) {
+    var c = new THREE.Color(col);
+    var hsl = {};
+    c.getHSL(hsl);
+    // Re-grade toward weathered concrete, brick & gritty paint
+    c.setHSL(hsl.h, hsl.s * 0.62, Math.min(0.78, hsl.l * 0.90));
+    return c;
+  }
+
   function toonMat(color, opts) {
     opts = opts || {};
+    var c = STYLE === 'gritty' ? desaturateColor(color) : new THREE.Color(color);
+
+    if (STYLE === 'gritty') {
+      if (LOW_QUALITY) {
+        var lcfg = { color: c };
+        if (opts.map) lcfg.map = opts.map;
+        if (opts.side !== undefined) lcfg.side = opts.side;
+        if (opts.transparent) { lcfg.transparent = true; lcfg.opacity = opts.opacity !== undefined ? opts.opacity : 1; }
+        if (opts.emissive !== undefined) { lcfg.emissive = new THREE.Color(opts.emissive); lcfg.emissiveIntensity = opts.emissiveIntensity || 0.35; }
+        return new THREE.MeshLambertMaterial(lcfg);
+      }
+      var scfg = {
+        color: c,
+        roughness: opts.roughness !== undefined ? opts.roughness : 0.72,
+        metalness: opts.metalness !== undefined ? opts.metalness : 0.12
+      };
+      if (opts.map) scfg.map = opts.map;
+      if (opts.side !== undefined) scfg.side = opts.side;
+      if (opts.transparent) { scfg.transparent = true; scfg.opacity = opts.opacity !== undefined ? opts.opacity : 1; }
+      if (opts.emissive !== undefined) { scfg.emissive = new THREE.Color(opts.emissive); scfg.emissiveIntensity = opts.emissiveIntensity || 0.35; }
+      return new THREE.MeshStandardMaterial(scfg);
+    }
+
     var cfg = {
-      color: color,
+      color: c,
       gradientMap: opts.steps === 3 ? grad3 : grad4
     };
     if (opts.map) cfg.map = opts.map;
@@ -36,17 +72,25 @@
     return new THREE.MeshToonMaterial(cfg);
   }
 
-  // Stylized sky dome with warm horizon gradient
+  // Hazy golden-hour orange-teal atmospheric sky dome + real sun disc + soft cloud layers
   function createCartoonSky(scene) {
     var cv = document.createElement('canvas');
     cv.width = 32; cv.height = 256;
     var g = cv.getContext('2d');
     var gr = g.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0.0, '#1e88e5');
-    gr.addColorStop(0.42, '#4fc3f7');
-    gr.addColorStop(0.68, '#b3e5fc');
-    gr.addColorStop(0.85, '#ffe0b2');
-    gr.addColorStop(1.0, '#ffcc80');
+    if (STYLE === 'gritty') {
+      gr.addColorStop(0.0, '#12263a');
+      gr.addColorStop(0.35, '#2b5876');
+      gr.addColorStop(0.62, '#6d8b96');
+      gr.addColorStop(0.80, '#d98a54');
+      gr.addColorStop(1.0, '#f0a868');
+    } else {
+      gr.addColorStop(0.0, '#1e88e5');
+      gr.addColorStop(0.42, '#4fc3f7');
+      gr.addColorStop(0.68, '#b3e5fc');
+      gr.addColorStop(0.85, '#ffe0b2');
+      gr.addColorStop(1.0, '#ffcc80');
+    }
     g.fillStyle = gr;
     g.fillRect(0, 0, 32, 256);
     var tex = new THREE.CanvasTexture(cv);
@@ -58,69 +102,74 @@
     );
     scene.add(skyMesh);
 
-    // Fluffy stylized cartoon clouds
+    // Real glowing sun disc
+    var sunDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(22, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffd180, fog: false })
+    );
+    scene.add(sunDisc);
+
+    // Soft atmospheric cloud layers
     var cloudGroup = new THREE.Group();
-    var cMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad3, fog: false });
-    var puffGeo = new THREE.SphereGeometry(1, 10, 8);
+    var cMat = new THREE.MeshLambertMaterial({ color: 0xf5e6d3, transparent: true, opacity: 0.52, fog: false });
+    var puffGeo = new THREE.PlaneGeometry(1, 1);
     var clouds = [];
-    for (var i = 0; i < 24; i++) {
-      var cg = new THREE.Group();
-      var ang = (i / 24) * Math.PI * 2 + Math.random() * 0.3;
-      var rad = 240 + Math.random() * 380;
-      cg.position.set(Math.cos(ang) * rad, 115 + Math.random() * 55, Math.sin(ang) * rad);
-      var puffs = 3 + Math.floor(Math.random() * 3);
-      for (var p = 0; p < puffs; p++) {
-        var m = new THREE.Mesh(puffGeo, cMat);
-        var s = 12 + Math.random() * 11;
-        m.scale.set(s * 1.4, s * 0.78, s * 1.1);
-        m.position.set((p - puffs / 2) * 14, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 7);
-        cg.add(m);
-      }
-      cloudGroup.add(cg);
-      clouds.push({ g: cg, spd: 1.5 + Math.random() * 2.2 });
+    for (var i = 0; i < 28; i++) {
+      var m = new THREE.Mesh(puffGeo, cMat);
+      var ang = (i / 28) * Math.PI * 2 + Math.random() * 0.3;
+      var rad = 220 + Math.random() * 420;
+      m.position.set(Math.cos(ang) * rad, 120 + Math.random() * 60, Math.sin(ang) * rad);
+      m.rotation.x = Math.PI / 2;
+      m.scale.set(55 + Math.random() * 75, 22 + Math.random() * 34, 1);
+      cloudGroup.add(m);
+      clouds.push({ g: m, spd: 1.2 + Math.random() * 2.0 });
     }
     scene.add(cloudGroup);
 
     return {
       skyMesh: skyMesh,
+      sunDisc: sunDisc,
       cloudGroup: cloudGroup,
       cMat: cMat,
-      update: function (dt, elev, rainOn) {
+      update: function (dt, elev, rainOn, sunPos) {
         for (var i = 0; i < clouds.length; i++) {
           clouds[i].g.position.x += clouds[i].spd * dt;
           if (clouds[i].g.position.x > 650) clouds[i].g.position.x = -650;
         }
-        var brightness = rainOn ? 0.62 : (elev > 0.1 ? 1.0 : (elev > -0.1 ? 0.72 : 0.32));
-        cMat.color.setRGB(brightness, brightness * (elev < 0.05 && !rainOn ? 0.88 : 1), brightness * (elev < 0.05 && !rainOn ? 0.78 : 1));
+        if (sunPos) {
+          sunDisc.position.copy(sunPos).normalize().multiplyScalar(760);
+          sunDisc.visible = elev > -0.08 && !rainOn;
+        }
+        var brightness = rainOn ? 0.50 : (elev > 0.15 ? 0.96 : (elev > -0.1 ? 0.68 : 0.22));
+        cMat.color.setRGB(brightness, brightness * (elev < 0.12 && !rainOn ? 0.82 : 0.96), brightness * (elev < 0.12 && !rainOn ? 0.68 : 0.94));
         skyMesh.material.color.setRGB(brightness, brightness, brightness);
       }
     };
   }
 
-  // Painted Indian building facade texture (warm stucco + colorful trim + arched windows)
+  // Gritty concrete/brick building facade texture with grime streaks & lit-ready windows
   function makeIndianFacadeTex() {
     var cv = document.createElement('canvas');
     cv.width = 128; cv.height = 256;
     var g = cv.getContext('2d');
-    g.fillStyle = '#fff8ec';
+    g.fillStyle = STYLE === 'gritty' ? '#c8c0b4' : '#fff8ec';
     g.fillRect(0, 0, 128, 256);
-    // Decorative horizontal cornice bands
-    g.fillStyle = 'rgba(255, 145, 0, 0.28)';
-    g.fillRect(0, 0, 128, 12);
-    g.fillRect(0, 124, 128, 8);
-    // Arched Indian windows with shutters
-    for (var y = 24; y < 240; y += 44) {
-      for (var x = 14; x < 114; x += 36) {
-        g.fillStyle = '#2c3e50';
-        g.beginPath();
-        g.arc(x + 11, y + 10, 11, Math.PI, 0);
-        g.lineTo(x + 22, y + 28);
-        g.lineTo(x, y + 28);
-        g.closePath();
-        g.fill();
-        g.strokeStyle = '#ffd54f';
-        g.lineWidth = 2;
-        g.stroke();
+    // Subtle weathering & grime streaks
+    g.fillStyle = 'rgba(40, 35, 30, 0.12)';
+    for (var s = 0; s < 18; s++) {
+      g.fillRect(Math.random() * 128, Math.random() * 180, 4 + Math.random() * 10, 40 + Math.random() * 70);
+    }
+    g.fillStyle = 'rgba(70, 62, 54, 0.35)';
+    g.fillRect(0, 0, 128, 10);
+    g.fillRect(0, 124, 128, 6);
+    // Window grid
+    for (var y = 22; y < 242; y += 36) {
+      for (var x = 12; x < 114; x += 28) {
+        g.fillStyle = '#1b2631';
+        g.fillRect(x, y, 18, 22);
+        g.strokeStyle = '#546e7a';
+        g.lineWidth = 1.5;
+        g.strokeRect(x, y, 18, 22);
       }
     }
     var tex = new THREE.CanvasTexture(cv);
@@ -130,22 +179,21 @@
     return tex;
   }
 
-  // Back plate "HORN OK PLEASE" texture
   function makeHornOkTex() {
     var cv = document.createElement('canvas');
     cv.width = 256; cv.height = 96;
     var g = cv.getContext('2d');
-    g.fillStyle = '#ffd54f';
+    g.fillStyle = '#d4a838';
     g.fillRect(0, 0, 256, 96);
-    g.strokeStyle = '#d84315';
+    g.strokeStyle = '#7f240c';
     g.lineWidth = 8;
     g.strokeRect(6, 6, 244, 84);
-    g.fillStyle = '#1b5e20';
+    g.fillStyle = '#143d18';
     g.font = '900 30px "Baloo 2", sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('HORN OK PLEASE', 128, 40);
-    g.fillStyle = '#c62828';
+    g.fillStyle = '#8e1c1c';
     g.font = '800 18px "Baloo 2", sans-serif';
     g.fillText('★ HYDERABAD AUTO ★', 128, 72);
     var tex = new THREE.CanvasTexture(cv);
@@ -154,6 +202,8 @@
   }
 
   global.CartoonMaterials = {
+    STYLE: STYLE,
+    setLowQuality: function (isLow) { LOW_QUALITY = Boolean(isLow); },
     grad3: grad3,
     grad4: grad4,
     toonMat: toonMat,
