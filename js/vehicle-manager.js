@@ -154,7 +154,7 @@
         var dx = player.x - v.x, dz = player.z - v.z;
         v._d2 = dx * dx + dz * dz;
         v._useRig = false;
-        if (v._d2 < LOD_DIST2) near.push(i);
+        if (!v.jacked && v._d2 < LOD_DIST2) near.push(i);
       }
       if (near.length > pool.length) {
         near.sort(function (a, b) { return tg.list[a]._d2 - tg.list[b]._d2; });
@@ -199,4 +199,5 @@
   };
 
   global.VehicleManager = VehicleManager;
+  global.VehicleManager.buildCartoonTrafficMesh = buildCartoonTrafficMesh;
 })(window);
