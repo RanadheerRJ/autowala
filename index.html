@@ -281,6 +281,8 @@
     <div class="pill"><span class="pill-lbl">BEST</span><span class="pill-val" id="best-val">₹0</span></div>
     <div class="pill"><span class="pill-lbl">SPEED</span><span class="pill-val" id="spd-val">0 km/h</span></div>
     <div class="pill"><span class="pill-lbl">WANTED</span><span class="pill-val" id="wanted-val">☆☆☆☆☆</span></div>
+    <div class="pill"><span class="pill-lbl">MODE</span><span class="pill-val" id="mode-val">🛺 DRIVING</span></div>
+    <div class="pill"><span class="pill-lbl">WEAPON</span><span class="pill-val" id="weapon-val">🩴 Chappal</span></div>
   </div>
   <div class="pill-row">
     <button class="hud-btn" id="btn-qual" title="Graphics Quality">⚙ MED</button>
@@ -316,6 +318,8 @@
   </div>
   <div class="touch-group" id="touch-right">
     <div class="touch-row">
+      <button class="tbtn small" id="t-fire">🎯</button>
+      <button class="tbtn small" id="t-enter">🚪</button>
       <button class="tbtn small" id="t-horn">🎺</button>
       <button class="tbtn small" id="t-cam">📷</button>
     </div>
@@ -332,10 +336,13 @@
     <div class="title">🛺 Auto Wala 3D</div>
     <div class="subtitle">Hyderabad GTA Edition — Tank Bund to Charminar & HITEC City</div>
     <div class="keys-grid">
-      <div><b>W / ↑</b> Gas</div>
+      <div><b>W / ↑</b> Gas / Walk</div>
       <div><b>S / ↓</b> Brake / Rev</div>
-      <div><b>A / D</b> Steer</div>
-      <div><b>Space</b> Handbrake</div>
+      <div><b>A / D</b> Steer / Turn</div>
+      <div><b>Shift</b> Run (on foot)</div>
+      <div><b>F</b> Enter / Exit Vehicle</div>
+      <div><b>Space</b> Handbrake / Attack</div>
+      <div><b>1-4 / Q</b> Select Weapon</div>
       <div><b>H</b> Auto Horn</div>
       <div><b>C</b> Camera Mode</div>
       <div><b>L</b> Look Behind</div>
@@ -615,9 +622,9 @@
       o.connect(f); f.connect(g); g.connect(this.ctx.destination);
       o.start(t); o.stop(t + 0.23);
     },
-    updateEngine: function (spdAbs) {
+    updateEngine: function (spdAbs, engOn) {
       if (!this.ready) return;
-      var on = !this.muted && started && !paused;
+      var on = !this.muted && started && !paused && engOn !== false;
       this.engGain.gain.setTargetAtTime(on ? (0.042 + spdAbs * 0.002) : 0, this.ctx.currentTime, 0.08);
       this.ambGain.gain.setTargetAtTime(on ? 0.018 : 0, this.ctx.currentTime, 0.1);
       this.engOsc.frequency.setTargetAtTime(48 + spdAbs * 5.2, this.ctx.currentTime, 0.06);
@@ -1331,6 +1338,255 @@
     scene.add(player.group);
   })();
 
+  /* ==================== ON-FOOT MODE, VEHICLES & WEAPONS ==================== */
+  var playerMode = 'drive'; // 'drive' | 'foot'
+  var activeVeh = { kind: 'auto', group: autoRig.group };
+  var drivenTraffic = null;   // traffic vehicle currently jacked & driven
+  var playerCarRig = null;    // detailed rig for the jacked vehicle
+  var attackAnimT = 0;
+
+  // Player character (visible while walking)
+  var footChar = new window.CartoonCharacter({ role: 'driver', shirt: 0x00bfa5, pants: 0x263238 });
+  footChar.group.visible = false;
+  scene.add(footChar.group);
+
+  // Family-friendly cartoon weapons / objects
+  var WEAPONS = [
+    { name: 'Chappal', icon: '🩴', kind: 'proj', speed: 30, gravity: 4, splash: 0 },
+    { name: 'Pani Bomb', icon: '🎈', kind: 'proj', speed: 20, gravity: 14, splash: 3.4 },
+    { name: 'Lathi', icon: '🏏', kind: 'melee' },
+    { name: 'Pataka', icon: '🧨', kind: 'aoe' }
+  ];
+  var weaponIdx = 0;
+  var PROJ_MAX = 12;
+  var projPool = [];
+  (function buildProjectiles() {
+    var pg = new THREE.SphereGeometry(0.17, 8, 6);
+    for (var i = 0; i < PROJ_MAX; i++) {
+      var m = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ color: 0xff7043 }));
+      m.visible = false;
+      scene.add(m);
+      projPool.push({ m: m, vx: 0, vy: 0, vz: 0, life: 0, splash: 0 });
+    }
+  })();
+
+  function selectWeapon(idx) {
+    if (idx < 0 || idx >= WEAPONS.length) return;
+    weaponIdx = idx;
+    var el = $('weapon-val');
+    if (el) el.textContent = WEAPONS[idx].icon + ' ' + WEAPONS[idx].name;
+  }
+  function cycleWeapon() { selectWeapon((weaponIdx + 1) % WEAPONS.length); }
+
+  // Scatter pedestrians/cows, swerve traffic, alert police around a hit point
+  function applyAttackHits(cx, cz, radius, heat) {
+    var r2 = radius * radius;
+    peds.forEach(function (p) {
+      if (dist2(cx, cz, p.x, p.z) < r2) { p.jump = 1.25; p.hitCd = 1.2; }
+    });
+    cows.forEach(function (c) {
+      if (dist2(cx, cz, c.x, c.z) < r2) {
+        c.scatter = 2.6; c.mooT = 2;
+        c.yaw = Math.atan2(c.x - cx, c.z - cz);
+        AU.moo();
+      }
+    });
+    allTraffic.forEach(function (v) {
+      if (v.jacked) return;
+      if (dist2(cx, cz, v.x, v.z) < r2 + 6) v.swerve = (Math.random() < 0.5 ? 2.6 : -2.6);
+    });
+    policeJeeps.forEach(function (jp) {
+      if (jp.active && dist2(cx, cz, jp.x, jp.z) < r2) addHeat(heat * 1.2, '🚨 Attacked the police!');
+    });
+    if (heat > 0) addHeat(heat * 0.25);
+  }
+
+  function fireWeapon() {
+    if (!started || paused || bustedActive) return;
+    if (playerMode !== 'foot') { showToast('🚗 Weapons work on foot — press F to get out', 'good'); return; }
+    var w = WEAPONS[weaponIdx];
+    attackAnimT = 0.45;
+    var fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+    if (w.kind === 'proj') {
+      for (var i = 0; i < projPool.length; i++) {
+        var p = projPool[i];
+        if (p.life <= 0) {
+          p.life = 1.9;
+          p.splash = w.splash;
+          p.m.visible = true;
+          p.m.position.set(player.x + fx * 1.1, 1.2, player.z + fz * 1.1);
+          p.m.material.color.setHex(w.splash > 0 ? 0x29b6f6 : 0xff7043);
+          p.vx = fx * w.speed; p.vy = 4.4; p.vz = fz * w.speed;
+          break;
+        }
+      }
+      AU.dhol(220, 0.04);
+    } else if (w.kind === 'melee') {
+      AU.thud();
+      applyAttackHits(player.x + fx * 1.5, player.z + fz * 1.5, 2.9, 0.4);
+    } else {
+      AU.dhol(110, 0.15); AU.thud();
+      camShake = 1.1;
+      applyAttackHits(player.x, player.z, 26, 1.8);
+      showToast('🧨 Pataka!', 'good');
+    }
+  }
+
+  function updateProjectiles(dt) {
+    for (var i = 0; i < projPool.length; i++) {
+      var p = projPool[i];
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      p.vy -= (p.splash > 0 ? 14 : 4) * dt;
+      p.m.position.x += p.vx * dt;
+      p.m.position.y = Math.max(0.16, p.m.position.y + p.vy * dt);
+      p.m.position.z += p.vz * dt;
+
+      var hit = false, j;
+      for (j = 0; j < peds.length; j++) {
+        if (dist2(p.m.position.x, p.m.position.z, peds[j].x, peds[j].z) < 1.7) {
+          peds[j].jump = 1.25; peds[j].hitCd = 1.2; hit = true; addHeat(0.15); break;
+        }
+      }
+      if (!hit) {
+        for (j = 0; j < cows.length; j++) {
+          if (dist2(p.m.position.x, p.m.position.z, cows[j].x, cows[j].z) < 2.3) {
+            cows[j].scatter = 2.4; cows[j].mooT = 2; AU.moo(); hit = true; break;
+          }
+        }
+      }
+      if (!hit) {
+        for (j = 0; j < allTraffic.length; j++) {
+          var vv = allTraffic[j];
+          if (vv.jacked || vv.parked) continue;
+          if (dist2(p.m.position.x, p.m.position.z, vv.x, vv.z) < 3.4) {
+            vv.swerve = 2.4 * (Math.random() < 0.5 ? 1 : -1); hit = true; addHeat(0.25); break;
+          }
+        }
+      }
+      var grounded = p.m.position.y <= 0.17 && p.vy < 0;
+      if (hit || grounded || p.life <= 0) {
+        if (p.splash > 0 && (hit || grounded)) {
+          applyAttackHits(p.m.position.x, p.m.position.z, p.splash, 0);
+          if (vehicleFX) vehicleFX.emitSparks(p.m.position.x, 0.4, p.m.position.z, 0x29b6f6, 6);
+          AU.dhol(150, 0.05);
+        }
+        p.life = 0;
+        p.m.visible = false;
+      }
+    }
+  }
+
+  // Detailed rig for the vehicle the player is driving (cached per type+color)
+  function getPlayerCarRig(type, colorHex) {
+    if (playerCarRig && playerCarRig.type === type && playerCarRig.color === colorHex) return playerCarRig;
+    if (playerCarRig) scene.remove(playerCarRig.group);
+    var rig = (window.VehicleManager && window.VehicleManager.buildCartoonTrafficMesh)
+      ? window.VehicleManager.buildCartoonTrafficMesh(type, colorHex)
+      : null;
+    if (!rig) {
+      var g = new THREE.Group();
+      var body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 4.0), new THREE.MeshLambertMaterial({ color: colorHex }));
+      body.position.y = 0.85;
+      g.add(body);
+      rig = { group: g, bodyG: g, wheels: [], brakeLights: [] };
+    }
+    rig.type = type;
+    rig.color = colorHex;
+    rig.group.visible = false;
+    scene.add(rig.group);
+    playerCarRig = rig;
+    return rig;
+  }
+
+  function toggleVehicle() {
+    if (!started || paused || bustedActive) return;
+    if (playerMode === 'drive') {
+      // Get out (park the vehicle where it stands)
+      if (Math.abs(player.speed) > 2.5) { showToast('🛑 Slow down before getting out!', 'bad'); return; }
+      playerMode = 'foot';
+      player.speed = 0;
+      player.x = activeVeh.group.position.x + Math.cos(player.yaw) * 2.1;
+      player.z = activeVeh.group.position.z - Math.sin(player.yaw) * 2.1;
+      player.y = 0.14;
+      footChar.group.visible = true;
+      if (activeVeh.kind === 'car' && drivenTraffic) {
+        var v = drivenTraffic;
+        v.jacked = false; v.parked = true; v.curSpd = 0;
+        v.x = activeVeh.group.position.x; v.z = activeVeh.group.position.z; v.yaw = player.yaw;
+        if (playerCarRig) playerCarRig.group.visible = false;
+        drivenTraffic = null;
+      }
+      showToast('🚶 On foot! WASD move · Shift run · Space attack · F to drive', 'good');
+    } else {
+      // Enter: your auto if close, otherwise jack the nearest traffic vehicle
+      var bestKind = null, bestV = null, bestD2 = 4.8 * 4.8;
+      var dA = dist2(player.x, player.z, autoRig.group.position.x, autoRig.group.position.z);
+      if (dA < bestD2) bestKind = 'auto';
+      for (var i = 0; i < allTraffic.length; i++) {
+        var tv = allTraffic[i];
+        if (tv.jacked || tv.parked) continue;
+        var dV = dist2(player.x, player.z, tv.x, tv.z);
+        if (dV < bestD2) { bestD2 = dV; bestKind = 'car'; bestV = tv; }
+      }
+      if (!bestKind) { showToast('🚗 No vehicle nearby', 'bad'); return; }
+      playerMode = 'drive';
+      footChar.group.visible = false;
+      if (bestKind === 'auto') {
+        activeVeh = { kind: 'auto', group: autoRig.group };
+        player.x = autoRig.group.position.x; player.z = autoRig.group.position.z;
+        player.yaw = autoRig.group.rotation.y;
+        player.speed = 0;
+        showToast('🛺 Back in your auto! F to get out', 'good');
+      } else {
+        bestV.jacked = true;
+        drivenTraffic = bestV;
+        var rig = getPlayerCarRig(bestV.spec.type, bestV.spec.col);
+        rig.group.visible = true;
+        rig.group.position.set(bestV.x, 0.14, bestV.z);
+        rig.group.rotation.y = bestV.yaw;
+        activeVeh = { kind: 'car', group: rig.group };
+        player.x = bestV.x; player.z = bestV.z; player.yaw = bestV.yaw;
+        player.speed = Math.min(9, Math.abs(bestV.curSpd));
+        showToast('🚗 Vehicle jacked!', 'good');
+        addHeat(1.2, '🚨 Vehicle jacked! Police alerted!');
+      }
+    }
+  }
+
+  function updateFoot(dt, t) {
+    if (attackAnimT > 0) attackAnimT -= dt;
+    var turn = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
+    player.yaw += turn * 2.9 * dt;
+    var target = 0;
+    if (keys.up) target = keys.run ? 5.4 : 3.1;
+    else if (keys.down) target = -2.4;
+    player.speed = lerp(player.speed, target, clamp(dt * 9, 0, 1));
+    var nx = player.x + Math.sin(player.yaw) * player.speed * dt;
+    var nz = player.z + Math.cos(player.yaw) * player.speed * dt;
+    nx = clamp(nx, -HALF + 20, HALF - 20);
+    nz = clamp(nz, -HALF + 20, HALF - 20);
+    if (inLake(nx, nz, 1) && nearestRoadInfo(nx, nz).d > ROAD_W / 2 + 1) {
+      nx = player.x; nz = player.z; player.speed = 0;
+    }
+    for (var i = 0; i < colliders.length; i++) {
+      var c = colliders[i];
+      var ox = (c.hw + 0.5) - Math.abs(nx - c.x);
+      var oz = (c.hd + 0.5) - Math.abs(nz - c.z);
+      if (ox > 0 && oz > 0) {
+        if (ox < oz) { nx = player.x; } else { nz = player.z; }
+        player.speed *= 0.5;
+        break;
+      }
+    }
+    player.x = nx; player.z = nz;
+    footChar.group.position.set(player.x, 0.06, player.z);
+    footChar.group.rotation.y = player.yaw;
+    var anim = attackAnimT > 0 ? 'wave' : (Math.abs(player.speed) > 4.1 ? 'run' : (Math.abs(player.speed) > 0.35 ? 'walk' : 'idle'));
+    footChar.update(dt, t, anim, 0);
+    AU.updateEngine(0, false);
+  }
+
   /* ==================== TRAFFIC ==================== */
   var TRAFFIC_SPECS = [
     { type: 'auto', count: 16, w: 1.45, h: 1.6, l: 2.5, spd: 9.5, col: 0x26a69a, cabCol: 0xfff8e1 },
@@ -1367,6 +1623,25 @@
     trafficGroups.forEach(function (tg) {
       var sp = tg.spec;
       tg.list.forEach(function (v, idx) {
+        if (v.jacked) {
+          // Player is driving this vehicle — hide its instanced stand-in
+          dummy.position.set(0, -100, 0); dummy.scale.set(0, 0, 0); dummy.updateMatrix();
+          tg.bodyIM.setMatrixAt(idx, dummy.matrix);
+          tg.cabIM.setMatrixAt(idx, dummy.matrix);
+          tg.shIM.setMatrixAt(idx, dummy.matrix);
+          return;
+        }
+        if (v.parked) {
+          // Abandoned where the player left it — keep it frozen in place
+          dummy.position.set(v.x, 0.14 + sp.h * 0.35, v.z);
+          dummy.rotation.set(0, v.yaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+          tg.bodyIM.setMatrixAt(idx, dummy.matrix);
+          dummy.position.set(v.x, 0.14 + sp.h * 0.85, v.z); dummy.updateMatrix();
+          tg.cabIM.setMatrixAt(idx, dummy.matrix);
+          dummy.position.set(v.x, 0.19, v.z); dummy.rotation.set(-Math.PI / 2, 0, -v.yaw); dummy.updateMatrix();
+          tg.shIM.setMatrixAt(idx, dummy.matrix);
+          return;
+        }
         var pt = pathPoint(v.road, v.s);
         var rx = -pt.dz, rz = pt.dx;
         var laneOff = -LANE * v.dir + v.swerve;
@@ -1387,7 +1662,7 @@
           // Vehicle-to-vehicle safe following distance on same road & direction
           for (var oi = 0; oi < allTraffic.length; oi++) {
             var ov = allTraffic[oi];
-            if (ov === v || ov.road !== v.road || ov.dir !== v.dir) continue;
+            if (ov === v || ov.road !== v.road || ov.dir !== v.dir || ov.jacked || ov.parked) continue;
             var gap = (ov.s - v.s) * v.dir;
             if (gap > 0 && gap < (sp.l * 0.6 + ov.spec.l * 0.6 + 5.5)) {
               targetSpd = Math.min(targetSpd, ov.curSpd * 0.85);
@@ -1582,9 +1857,9 @@
       wantedStars = clamp(Math.floor(wantedPts / 2.2), 0, 5);
     }
 
-    // Left-hand wrong-way & overspeeding checks
+    // Left-hand wrong-way & overspeeding checks (driving only)
     var nr = nearestRoadInfo(player.x, player.z);
-    if (nr.d < ROAD_W / 2 && Math.abs(player.speed) > 4) {
+    if (playerMode === 'drive' && nr.d < ROAD_W / 2 && Math.abs(player.speed) > 4) {
       var fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
       var _dot = fx * nr.dx + fz * nr.dz;
       var rx = -nr.dz, rz = nr.dx;
@@ -1772,7 +2047,7 @@
       showSpeech(mission.passenger + ': ' + pick(CHAT_MID));
     }
 
-    if (d < 7 && Math.abs(player.speed) < 3.5) {
+    if (d < 7 && (playerMode === 'foot' || Math.abs(player.speed) < 3.5)) {
       if (mission.state === 'pickup') {
         var candidates = landmarkSpots.filter(function (lm) { return hypot2(lm.rx - mission.from.rx, lm.rz - mission.from.rz) >= 140; });
         mission.to = pick(candidates.length ? candidates : landmarkSpots);
@@ -1785,7 +2060,7 @@
         mRing.position.set(mission.to.rx, 0.35, mission.to.rz);
         mBeam.position.set(mission.to.rx, 21, mission.to.rz);
         paxGroup.visible = false;
-        if (player.autoRig && player.autoRig.seatedPax) player.autoRig.seatedPax.group.visible = true;
+        if (playerMode === 'drive' && activeVeh.kind === 'auto' && player.autoRig && player.autoRig.seatedPax) player.autoRig.seatedPax.group.visible = true;
         $('mission-bar').classList.add('drop');
         $('mission-txt').textContent = 'Drop ' + mission.passenger + ' at ' + mission.to.name;
         AU.chime();
@@ -1827,7 +2102,13 @@
     var desPos = _desPos, desTgt = _desTgt;
     var lookBack = keys.look ? -1 : 1;
 
-    if (started && introCamT > 0 && !keys.up && !keys.down) {
+    if (playerMode === 'foot') {
+      // Low, tight chase cam behind the walking character
+      desPos.set(player.x - fx * 4.2 * lookBack, 2.7, player.z - fz * 4.2 * lookBack);
+      desTgt.set(player.x + fx * 2.2 * lookBack, 1.25, player.z + fz * 2.2 * lookBack);
+      camera.fov = lerp(camera.fov, 58, clamp(dt * 4, 0, 1));
+      camera.updateProjectionMatrix();
+    } else if (started && introCamT > 0 && !keys.up && !keys.down) {
       introCamT -= dt;
       var a = introCamT * 1.1;
       desPos.set(player.x + Math.cos(a) * 11, 5.5 + introCamT * 1.5, player.z + Math.sin(a) * 11);
@@ -1857,8 +2138,8 @@
       desTgt.set(player.x + fx * 1.5, 1.2, player.z + fz * 1.5);
     }
 
-    // Raycast against buildings to prevent wall clipping (in Chase/Cinematic)
-    if (camMode === 0 || camMode === 2) {
+    // Raycast against buildings to prevent wall clipping (on foot / Chase / Cinematic)
+    if (playerMode === 'foot' || camMode === 0 || camMode === 2) {
       _rayOrig.set(player.x, 1.8, player.z);
       _rayDir.copy(desPos).sub(_rayOrig);
       var dist = _rayDir.length();
@@ -1885,12 +2166,12 @@
   }
 
   /* ==================== INPUT ==================== */
-  var keys = { up: false, down: false, left: false, right: false, brake: false, look: false };
+  var keys = { up: false, down: false, left: false, right: false, brake: false, look: false, run: false };
   var started = false, paused = false;
 
   function triggerHorn() {
     AU.init(); AU.horn('auto');
-    player.hornT = 0.55;
+    if (playerMode === 'drive' && activeVeh.kind === 'auto') player.hornT = 0.55;
     // Scatter cows, peds, and swerve nearby traffic
     cows.forEach(function (c) {
       if (dist2(player.x, player.z, c.x, c.z) < 400) {
@@ -1907,17 +2188,25 @@
   }
 
   window.addEventListener('keydown', function (e) {
+    if (e.repeat) return; // one-shot actions must not fire on OS key auto-repeat
     AU.init();
     var k = e.key.toLowerCase();
     if (k === 'w' || e.key === 'ArrowUp') keys.up = true;
     if (k === 's' || e.key === 'ArrowDown') keys.down = true;
     if (k === 'a' || e.key === 'ArrowLeft') keys.left = true;
     if (k === 'd' || e.key === 'ArrowRight') keys.right = true;
-    if (e.code === 'Space') keys.brake = true;
+    if (e.key === 'Shift') keys.run = true;
+    if (e.code === 'Space') {
+      if (playerMode === 'foot') fireWeapon();
+      else keys.brake = true;
+    }
     if (k === 'l') keys.look = true;
     if (k === 'h') triggerHorn();
     if (k === 'c') cycleCamera();
     if (k === 'r') toggleRain();
+    if (k === 'f') toggleVehicle();
+    if (k === 'q') cycleWeapon();
+    if (k >= '1' && k <= '4') selectWeapon(parseInt(k, 10) - 1);
     if (k === 'm') {
       AU.musicOn = !AU.musicOn;
       $('btn-music').classList.toggle('off', !AU.musicOn);
@@ -1932,7 +2221,11 @@
     if (k === 'a' || e.key === 'ArrowLeft') keys.left = false;
     if (k === 'd' || e.key === 'ArrowRight') keys.right = false;
     if (e.code === 'Space') keys.brake = false;
+    if (e.key === 'Shift') keys.run = false;
     if (k === 'l') keys.look = false;
+  });
+  window.addEventListener('blur', function () {
+    keys.up = keys.down = keys.left = keys.right = keys.brake = keys.look = keys.run = false;
   });
 
   function bindTouch(id, prop, onDown) {
@@ -1955,6 +2248,11 @@
   bindTouch('t-brk', 'down');
   bindTouch('t-horn', null, triggerHorn);
   bindTouch('t-cam', null, cycleCamera);
+  bindTouch('t-fire', null, fireWeapon);
+  bindTouch('t-enter', null, toggleVehicle);
+  canvas.addEventListener('pointerdown', function () {
+    if (playerMode === 'foot') fireWeapon();
+  });
 
   $('btn-start').addEventListener('click', function () {
     AU.init(); started = true; paused = false;
@@ -2017,7 +2315,10 @@
   function updateHUD(t) {
     $('earn-val').textContent = '₹' + earnings;
     $('best-val').textContent = '₹' + bestScore;
-    $('spd-val').textContent = Math.round(Math.abs(player.speed) * 3.6) + ' km/h';
+    $('spd-val').textContent = playerMode === 'foot'
+      ? (Math.abs(player.speed) > 0.3 ? '🚶 ' + Math.round(Math.abs(player.speed) * 3.6) : 'ON FOOT')
+      : Math.round(Math.abs(player.speed) * 3.6) + ' km/h';
+    $('mode-val').textContent = playerMode === 'foot' ? '🚶 ON FOOT' : (activeVeh.kind === 'auto' ? '🛺 DRIVING' : '🚗 DRIVING');
 
     var stStr = '';
     for (var i = 0; i < 5; i++) stStr += i < wantedStars ? '★' : '☆';
@@ -2234,7 +2535,8 @@
   /* ==================== PLAYER PHYSICS ==================== */
   var vehicleFX = window.VehicleFX ? new window.VehicleFX(scene) : null;
   var crashCd = 0, bellCd = 0;
-  function updatePlayer(dt) {
+  function updatePlayer(dt, t) {
+    if (playerMode === 'foot') { updateFoot(dt, t); return; }
     if (crashCd > 0) crashCd -= dt;
     if (bellCd > 0) bellCd -= dt;
 
@@ -2284,9 +2586,10 @@
       }
     }
 
-    // Traffic collisions (knock traffic aside)
+    // Traffic collisions (knock traffic aside; skip the vehicle we are driving)
     for (var ti = 0; ti < allTraffic.length; ti++) {
       var v = allTraffic[ti];
+      if (v.jacked) continue;
       if (dist2(nx, nz, v.x, v.z) < 4.4) {
         if (crashCd <= 0 && Math.abs(player.speed) > 3) {
           crashCd = 1.2;
@@ -2320,14 +2623,21 @@
     }
 
     // Lean, pitch, wheel spin, steering fork, indicators, seated driver/passenger & horn ring
-    player.group.position.set(player.x, player.y, player.z);
-    player.group.rotation.y = player.yaw;
-    player.bodyGroup.rotation.z = lerp(player.bodyGroup.rotation.z, -steerInput * 0.12 * steerFactor, clamp(dt * 8, 0, 1));
-    player.bodyGroup.rotation.x = lerp(player.bodyGroup.rotation.x, -accel * 0.004, clamp(dt * 8, 0, 1));
-    if (player.autoRig) {
-      player.autoRig.updateVisuals(dt, performance.now() * 0.001, player.speed, steerInput, keys.down || keys.brake);
-    } else {
-      player.wheels.forEach(function (w) { w.rotation.x += player.speed * dt * 2.6; });
+    activeVeh.group.position.set(player.x, player.y, player.z);
+    activeVeh.group.rotation.y = player.yaw;
+    if (activeVeh.kind === 'auto') {
+      player.bodyGroup.rotation.z = lerp(player.bodyGroup.rotation.z, -steerInput * 0.12 * steerFactor, clamp(dt * 8, 0, 1));
+      player.bodyGroup.rotation.x = lerp(player.bodyGroup.rotation.x, -accel * 0.004, clamp(dt * 8, 0, 1));
+      if (player.autoRig) {
+        player.autoRig.updateVisuals(dt, performance.now() * 0.001, player.speed, steerInput, keys.down || keys.brake);
+      } else {
+        player.wheels.forEach(function (w) { w.rotation.x += player.speed * dt * 2.6; });
+      }
+    } else if (playerCarRig) {
+      for (var wi = 0; wi < playerCarRig.wheels.length; wi++) {
+        playerCarRig.wheels[wi].rotation.x += player.speed * dt * 2.5;
+      }
+      playerCarRig.bodyG.position.y = Math.sin(t * 14) * 0.012;
     }
 
     if (player.hornT > 0) {
@@ -2344,6 +2654,7 @@
 
   /* ==================== MAIN LOOP ==================== */
   startNewMission();
+  selectWeapon(0);
   $('best-val').textContent = '₹' + bestScore;
 
   var lastT = performance.now();
@@ -2354,7 +2665,8 @@
     var t = now * 0.001;
 
     if (started && !paused) {
-      updatePlayer(dt);
+      updatePlayer(dt, t);
+      updateProjectiles(dt);
       updateTraffic(dt);
       updatePeds(dt, t);
       updateCows(dt);

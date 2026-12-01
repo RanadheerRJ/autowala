@@ -66,4 +66,35 @@ test.describe('Auto Wala 3D — Production Smoke Suite', () => {
     expect(errors).toEqual([]);
     await context.close();
   });
+
+  test('on-foot mode: exit auto, walk, switch weapons, attack, re-enter', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+
+    await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
+    await page.click('#btn-start');
+    await expect(page.locator('#mode-val')).toContainText('DRIVING');
+
+    // Get out of the auto and walk
+    await page.keyboard.press('KeyF');
+    await expect(page.locator('#mode-val')).toContainText('ON FOOT');
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(250);
+    await page.keyboard.up('KeyW');
+
+    // Select Lathi (slot 3) and attack on foot
+    await page.keyboard.press('Digit3');
+    await expect(page.locator('#weapon-val')).toContainText('Lathi');
+    await page.keyboard.press('Space');
+
+    // Cycle weapon with Q (Lathi -> Pataka)
+    await page.keyboard.press('KeyQ');
+    await expect(page.locator('#weapon-val')).toContainText('Pataka');
+
+    // Get back into the auto (still within entry range)
+    await page.keyboard.press('KeyF');
+    await expect(page.locator('#mode-val')).toContainText('DRIVING');
+
+    expect(errors).toEqual([]);
+  });
 });
