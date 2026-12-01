@@ -10,7 +10,7 @@ A polished, family-friendly **3D Indian Cartoon Open-World** auto-rickshaw drivi
 
 - **3D Indian Cartoon Visual Pipeline (`js/cartoon-materials.js`)**: Cel-shaded `MeshToonMaterial` with custom procedural gradient maps, painted Indian building facades, `"HORN OK PLEASE"` rear plate, gradient sky dome, and 24 drifting volumetric cartoon clouds.
 - **Expressive Animated Characters & LOD Pedestrian Pool (`js/cartoon-characters.js`, `js/character-manager.js`, `js/asset-manager.js`)**:
-  - Original rounded 3D Indian cartoon characters with blinking eyes, animated eyebrows & mouths (`neutral`, `happy`, `surprised`), and articulated animations (`idle`, `walk`, `run`, `jump`, `wave`, `talk`, `sit`, `drive`).
+  - Realistic human-proportioned 3D characters (~7.5-head anatomy, articulated elbows & knees, natural skin/hair tones, faces with blinking eyes, animated eyebrows & mouths (`neutral`, `happy`, `surprised`), and articulated animations (`idle`, `walk`, `run`, `jump`, `wave`, `talk`, `sit`, `drive`).
   - Distance-based LOD pool renders the closest pedestrians with full animated cartoon rigs while distant pedestrians use lightweight `InstancedMesh` silhouettes for smooth mobile FPS.
   - `AssetManager` supports GLB/GLTF loading with progress tracking and graceful procedural fallbacks.
 - **Detailed Animated Auto-Rickshaw (`js/cartoon-auto.js`)**:
